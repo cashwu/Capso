@@ -60,9 +60,10 @@ swift test --package-path Packages/SharedKit
 測試 app。執行前先告知使用者，並由使用者結束正式版、備份資料（範圍見 §5）：
 
 ```sh
-xcodebuild test -project Capso.xcodeproj -scheme Capso -configuration Debug CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO -only-testing:CapsoTests
+xcodebuild test -project Capso.xcodeproj -scheme Capso -configuration Debug CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO -testLanguage en -only-testing:CapsoTests
 ```
 
+- `-testLanguage en` 不能省略：部分上游測試直接比對英文介面文字，在中文系統上會失敗。
 - app 測試會在螢幕上顯示視窗。部分上游測試沒有隔離資料，會開啟真實的截圖歷史，或暫時改寫真實設定後還原；中途中斷時可能來不及還原。
 - `ShareKit` 的測試會覆寫系統剪貼簿，單獨執行或測試全部 package 前，都要先告知使用者。
 - 關閉簽章的參數和 CI 相同；專案預設的簽章憑證屬於上游作者，本機沒有。

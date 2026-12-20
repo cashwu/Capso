@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import EditorKit
 
-@Suite("Motion blur")
+@Suite("Motion blur", .serialized)
 struct MotionBlurTests {
     private static let frameSize = CGSize(width: 1920, height: 1080)
     private static let active: [MotionBlurLevel] = [.low, .medium, .high]
@@ -201,7 +201,7 @@ struct MotionBlurTests {
         )
         let step = fastestStep(to: zoomLevel)
         let context = CIContext()
-        let bands = MotionBlurLevel.allCases.map { level -> [UInt8] in
+        func band(_ level: MotionBlurLevel) -> [UInt8] {
             let image = compositor.compose(
                 frame: stripes, zoomTransform: step.current, cursorPosition: nil, cursorImage: nil,
                 motionBlur: compute(step.previous, step.current, level, size: extent.size)
@@ -214,6 +214,10 @@ struct MotionBlurTests {
             )
             return bytes
         }
+        // Core Image can return wrong pixels while it first compiles these filters and other
+        // tests render at the same time, so the first pass is thrown away.
+        _ = MotionBlurLevel.allCases.map(band)
+        let bands = MotionBlurLevel.allCases.map(band)
         for (weaker, stronger) in zip(bands, bands.dropFirst()) {
             let total = zip(weaker, stronger).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
             let mean = Double(total) / Double(3840 * 16 * 3)

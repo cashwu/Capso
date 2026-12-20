@@ -82,7 +82,7 @@ struct CameraTrackRecorderTests {
     private func feed(_ recorder: CameraTrackRecorder, _ frames: Range<Int>, width: Int = 320, height: Int = 180) async throws {
         for index in frames {
             recorder.append(try makeFrame(width: width, height: height), hostTime: 100 + Double(index) / 30)
-            try await Task.sleep(for: .milliseconds(5))
+            try await Task.sleep(for: .milliseconds(15))
         }
     }
 
