@@ -2,16 +2,9 @@
 
 規格以[設計文件](../specs/2026-12-20-system-share-design.md)為準（R＝規則、E＝驗收範例），用語見[術語表](../specs/glossary.md)。
 
-每個 task 做完時都要通過：
+每個 task 做完時都要符合[完成條件](../../tdd.md#6-完成條件)，執行[驗證指令](../../tdd.md#4-驗證指令)中的建置、`SharedKit` 測試與 app 測試。
 
-```fish
-xcodegen generate
-xcodebuild -project Capso.xcodeproj -scheme Capso -configuration Debug CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build
-swift test --package-path Packages/SharedKit
-xcodebuild test -project Capso.xcodeproj -scheme Capso -configuration Debug CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO -only-testing:CapsoTests
-```
-
-最後一項會在螢幕上短暫顯示測試視窗，執行前先告知使用者。`CapsoTests` 在真正的 Capso app 內執行，是自動測試能到的最接近真實的一層；macOS 分享面板本身到不了，測試把 `SystemShareSession.shared.picker` 換成替身（結束後還原），再從視窗內的 `SystemShareAnchorView` 觸發，不會開出真的面板。面板由 T4 驗收（使用者已確認）。測試用的歷史資料一律用暫存目錄的 `HistoryStore(directory:)`，不讀寫使用者的歷史。
+`CapsoTests` 在真正的 Capso app 內執行，是自動測試能到的最接近真實的一層；macOS 分享面板本身到不了，測試把 `SystemShareSession.shared.picker` 換成替身（結束後還原），再從視窗內的 `SystemShareAnchorView` 觸發，不會開出真的面板。面板由 T4 驗收（使用者已確認）。測試用的歷史資料一律用暫存目錄的 `HistoryStore(directory:)`，不讀寫使用者的歷史。
 
 - [ ] **T1** 共用的系統分享按鈕
   - 狀態：待實作；必要
@@ -58,7 +51,7 @@ xcodebuild test -project Capso.xcodeproj -scheme Capso -configuration Debug CODE
     - [ ] 使用者操作下列項目並告訴 Claude 結果，Claude 記錄在本文件
   - 介面變更：無；驗收推翻假設時，依設計第 6 節只改 `SystemSharePicker.live`，並重跑完整測試
   - 依賴：T2、T3
-  - 開始前：測試版和正式版使用相同的 bundle ID、設定與歷史資料夾。使用者先結束正式版，再備份 `~/Library/Application Support/com.awesomemacapps.capso`；測試版可能要重新授權螢幕錄製，換回正式版時可能要再授權一次。E2 的檔案遺失不在實機操作，避免動到真實歷史
+  - 開始前：測試版和正式版使用相同的 bundle ID、設定與歷史資料夾。使用者先結束正式版，再備份 `~/Library/Application Support/com.awesomemacapps.capso` 與 `~/Library/Preferences/com.awesomemacapps.capso.plist`；測試版可能要重新授權螢幕錄製，換回正式版時可能要再授權一次。E2 的檔案遺失不在實機操作，避免動到真實歷史
   - 驗收（外部環境，使用者執行）：
     1. 在其他 app 工作時截圖，從左下角卡片分享到訊息或 AirDrop，對方收到正確圖片，卡片保留
     2. 開啟自動關閉，打開面板後按空白處取消：面板開著時卡片還在，取消後照設定秒數關閉
