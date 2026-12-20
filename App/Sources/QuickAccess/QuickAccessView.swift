@@ -46,6 +46,7 @@ struct QuickAccessView: View {
     let onPreview: () -> Void
     let onDragStarted: () -> Void
     let onDragEnded: (Bool) -> Void
+    let onSystemShareActiveChanged: @MainActor (Bool) -> Void
     let onHoverChanged: (Bool) -> Void
     let onClose: () -> Void
 
@@ -57,9 +58,11 @@ struct QuickAccessView: View {
     @State private var dragFileStore = QuickAccessDragFileStore()
     @State private var dragFileID = UUID()
     @State private var preparedDragFileURL: URL?
+    @State private var preparedDragFileNumber: Int?
     @State private var dragPreparationTask: Task<Void, Never>?
     @State private var dragError: QuickAccessDragFileStoreError?
     @State private var didDropDragFile = false
+    @State private var didShareDragFile = false
     @FocusState private var isFocused: Bool
 
     private typealias DragPreparationResult = Result<URL, QuickAccessDragFileStoreError>
@@ -72,7 +75,7 @@ struct QuickAccessView: View {
     }
 
     private enum HoverAction: Hashable {
-        case copy, save, drag, annotate, ocr, translate, pin, upload, linkCopied, overflow
+        case copy, save, systemShare, drag, annotate, ocr, translate, pin, upload, linkCopied, overflow
     }
 
     private var isRevealed: Bool { isHovering || isFocused }
@@ -219,7 +222,7 @@ struct QuickAccessView: View {
 
     // MARK: - Chrome (revealed on hover/focus)
 
-    private var compactToolbar: some View {
+    var compactToolbar: some View {
         let actions = visibleActions
         return VStack(spacing: 2) {
             HStack(spacing: 2) {
@@ -236,7 +239,7 @@ struct QuickAccessView: View {
         .accessibilityLabel(Text("Quick Access actions"))
     }
 
-    private var toolbar: some View {
+    var toolbar: some View {
         HStack(spacing: 2) {
             ForEach(visibleActions, id: \.self) { action in
                 if startsNewGroup(action) {
@@ -262,7 +265,7 @@ struct QuickAccessView: View {
         switch action {
         case .upload, .annotate, .pin:
             return true
-        case .drag, .copy, .save, .ocr, .translate:
+        case .drag, .copy, .save, .systemShare, .ocr, .translate:
             return false
         }
     }
@@ -278,6 +281,8 @@ struct QuickAccessView: View {
             toolButton(.save, icon: "square.and.arrow.down", isPrimary: true) {
                 NSEvent.modifierFlags.contains(.option) ? onSaveAs() : onSave()
             }
+        case .systemShare:
+            systemShareButton
         case .upload:
             if shareCoordinator != nil {
                 uploadButton
@@ -328,9 +333,20 @@ struct QuickAccessView: View {
                 }
             }
             .keyboardShortcut("t", modifiers: [.command, .shift])
-        case .drag, .copy, .save, .upload, .annotate, .pin:
+        case .drag, .copy, .save, .systemShare, .upload, .annotate, .pin:
             EmptyView()
         }
+    }
+
+    private var systemShareButton: some View {
+        SystemShareButton(files: systemShareFiles, onActiveChanged: onSystemShareActiveChanged) {
+            toolFace(.systemShare, icon: "square.and.arrow.up", isPrimary: false)
+        }
+        .buttonStyle(.plain)
+        .onHover { hoveredAction = $0 ? .systemShare : nil }
+        .help(Text(label(.systemShare)))
+        .accessibilityLabel(Text(label(.systemShare)))
+        .accessibilityHint(Text(hintForAccessibility(.systemShare)))
     }
 
     @ViewBuilder
@@ -419,6 +435,7 @@ struct QuickAccessView: View {
                 pixelScale: pixelScale
             )
             preparedDragFileURL = url
+            preparedDragFileNumber = fileNumber(of: url)
             dragError = nil
             return url
         } catch let error as QuickAccessDragFileStoreError {
@@ -428,6 +445,41 @@ struct QuickAccessView: View {
             dragError = .storageUnavailable
             return nil
         }
+    }
+
+    /// The drag file, encoded off the main actor when it is not there yet.
+    private func systemShareFiles() async throws -> [URL] {
+        try await finishDragPreparation()
+        if lostPreparedDragFile {
+            preparedDragFileURL = nil
+            // It may also remember the lost path, and would hand it out or delete it.
+            dragFileStore = QuickAccessDragFileStore()
+        }
+        prepareDragFileIfNeeded()
+        try await finishDragPreparation()
+        guard let preparedDragFileURL else { throw SystemShareError(failedCount: 1) }
+
+        // Stale-file pruning counts from the modification date, and the file may be older than the share.
+        try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: preparedDragFileURL.path)
+        didShareDragFile = true
+        return [preparedDragFileURL]
+    }
+
+    /// Pruning can remove the file of a card that stays open, and another card can then take its name.
+    private var lostPreparedDragFile: Bool {
+        guard let preparedDragFileURL else { return false }
+        return fileNumber(of: preparedDragFileURL) != preparedDragFileNumber
+    }
+
+    private func fileNumber(of url: URL) -> Int? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? Int
+    }
+
+    private func finishDragPreparation() async throws {
+        guard let dragPreparationTask else { return }
+        await dragPreparationTask.value
+        // The card closed and its file is gone; writing it again would leave it behind.
+        if dragPreparationTask.isCancelled { throw CancellationError() }
     }
 
     private func prepareDragFileIfNeeded() {
@@ -479,6 +531,7 @@ struct QuickAccessView: View {
                     return
                 }
                 preparedDragFileURL = url
+                preparedDragFileNumber = fileNumber(of: url)
                 dragError = nil
             case .failure(let error):
                 dragError = error
@@ -490,8 +543,8 @@ struct QuickAccessView: View {
         dragPreparationTask?.cancel()
         dragPreparationTask = nil
 
-        // The app that received a dropped file may read it long after the card closes; stale-file pruning removes it later.
-        guard !didDropDragFile else { return }
+        // The app that received a dropped or shared file may read it long after the card closes; stale-file pruning removes it later.
+        guard !didDropDragFile, !didShareDragFile, !lostPreparedDragFile else { return }
 
         if let preparedDragFileURL {
             try? FileManager.default.removeItem(at: preparedDragFileURL)
@@ -616,7 +669,7 @@ struct QuickAccessView: View {
         case .ocr:       return ("o", [.command, .shift])
         case .translate: return ("t", [.command, .shift])
         case .pin:       return ("p", [.command])
-        case .upload, .linkCopied, .overflow: return nil
+        case .systemShare, .upload, .linkCopied, .overflow: return nil
         }
     }
 
@@ -642,6 +695,7 @@ struct QuickAccessView: View {
         switch kind {
         case .copy: return String(localized: "Copy")
         case .save: return String(localized: "Save")
+        case .systemShare: return String(localized: "Share")
         case .drag: return String(localized: "Drag Screenshot")
         case .annotate: return String(localized: "Annotate")
         case .ocr: return String(localized: "Extract Text")
@@ -657,6 +711,7 @@ struct QuickAccessView: View {
         switch kind {
         case .copy: return String(localized: "Copy to clipboard")
         case .save: return String(localized: "Save screenshot")
+        case .systemShare: return String(localized: "Share screenshot with AirDrop, Messages, or other apps")
         case .drag: return String(localized: "Drag this screenshot into another app using your screenshot export settings")
         case .annotate: return String(localized: "Open annotation editor")
         case .ocr: return String(localized: "Extract text from screenshot")

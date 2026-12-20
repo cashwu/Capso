@@ -18,13 +18,13 @@
   - 驗收：R3–R6、E10、E11、E17；`onActiveChanged` 符合設計 4.1 的約定
   - 驗證層級：`CapsoTests` 新增案例。正向：檔案備妥後替身面板收到同一批檔案。負向：`files` 丟出錯誤時不開面板，並回報張數；準備期間的第二次按下不呼叫 `onActiveChanged`（E10）；準備期間隱藏視窗（E11）。另確認 `isPreparing` 在準備期間為 true、結束後為 false；取代分享時的回呼順序（E17 兩種情況）。按鈕本身還沒放上畫面，以測試視窗承載
 
-- [ ] **T2** 左下角截圖卡片的分享圖示
-  - 狀態：待實作；必要
+- [x] **T2** 左下角截圖卡片的分享圖示
+  - 狀態：已完成；必要
   - 範圍：
-    - [ ] `QuickAccessActionKind.systemShare` 與按鈕順序，更新 `QuickAccessActionLayoutTests`
-    - [ ] 卡片圖示、標籤、輔助說明與 11 個語言的翻譯
-    - [ ] 分享期間暫停自動關閉，且不影響另存新檔的暫停
-    - [ ] 交給面板的檔案不隨卡片關閉刪除
+    - [x] `QuickAccessActionKind.systemShare` 與按鈕順序，更新 `QuickAccessActionLayoutTests`
+    - [x] 卡片圖示、標籤、輔助說明與 11 個語言的翻譯
+    - [x] 分享期間暫停自動關閉，且不影響另存新檔的暫停
+    - [x] 交給面板的檔案不隨卡片關閉刪除
   - 不含：錄影預覽卡片、右鍵選單、快捷鍵
   - 介面變更：設計 4.2 的 `QuickAccess*` 四項（`isClosing` 已在 T1 完成）
   - 依賴：T1

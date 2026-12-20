@@ -9,17 +9,19 @@ struct QuickAccessActionLayoutTests {
             .drag,
             .copy,
             .save,
+            .systemShare,
             .annotate,
             .pin,
         ])
     }
 
-    @Test("Cloud sharing adds Upload while intelligence actions stay in overflow")
+    @Test("Cloud sharing adds Upload after system share while intelligence actions stay in overflow")
     func visibleActionsWithSharing() {
         #expect(QuickAccessActionLayout.visibleActions(sharingAvailable: true) == [
             .drag,
             .copy,
             .save,
+            .systemShare,
             .upload,
             .annotate,
             .pin,

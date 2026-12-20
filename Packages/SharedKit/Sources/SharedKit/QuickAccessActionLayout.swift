@@ -2,6 +2,7 @@ public enum QuickAccessActionKind: String, CaseIterable, Sendable {
     case drag
     case copy
     case save
+    case systemShare
     case upload
     case annotate
     case ocr
@@ -11,7 +12,7 @@ public enum QuickAccessActionKind: String, CaseIterable, Sendable {
 
 public enum QuickAccessActionLayout {
     public static func visibleActions(sharingAvailable: Bool) -> [QuickAccessActionKind] {
-        var actions: [QuickAccessActionKind] = [.drag, .copy, .save]
+        var actions: [QuickAccessActionKind] = [.drag, .copy, .save, .systemShare]
         if sharingAvailable {
             actions.append(.upload)
         }

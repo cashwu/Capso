@@ -32,9 +32,10 @@ final class QuickAccessWindow: NSPanel, NSMenuDelegate {
     private var autoDismissTimer: Timer?
     private var isAutoDismissSuspended = false
     private var isContextMenuOpen = false
-    private var isAutoDismissHeld: Bool { isAutoDismissSuspended || isContextMenuOpen }
+    private var isSystemShareActive = false
+    private var isAutoDismissHeld: Bool { isAutoDismissSuspended || isContextMenuOpen || isSystemShareActive }
     private var isPointerInside = false
-    /// Screen location after a menu or save panel releases the pointer.
+    /// Screen location after a menu, save panel, or share panel releases the pointer.
     var pointerLocation: () -> NSPoint = { NSEvent.mouseLocation }
     private var alphaValueBeforeDrag: CGFloat?
     private var transitionWindow: QuickAccessTransitionWindow?
@@ -146,6 +147,7 @@ final class QuickAccessWindow: NSPanel, NSMenuDelegate {
             onPreview:   { [weak self] in self?.onPreview?() },
             onDragStarted: { [weak self] in self?.hideDuringExternalDrag() },
             onDragEnded:   { [weak self] dropped in self?.finishExternalDrag(dropped: dropped) },
+            onSystemShareActiveChanged: { [weak self] active in self?.systemShareActiveChanged(active) },
             onHoverChanged: { [weak self] hovering in self?.hoverChanged(hovering) },
             onClose:     { [weak self] in self?.onClose?() }
         )
@@ -259,9 +261,20 @@ final class QuickAccessWindow: NSPanel, NSMenuDelegate {
         refreshAutoDismissAfterInteraction()
     }
 
+    /// Kept apart from `suspendAutoDismiss()`, so the end of a share does not
+    /// release a card that a save panel still holds.
+    private func systemShareActiveChanged(_ active: Bool) {
+        isSystemShareActive = active
+        if active {
+            stopAutoDismissTimer()
+        } else {
+            refreshAutoDismissAfterInteraction()
+        }
+    }
+
     private func refreshAutoDismissAfterInteraction() {
         guard !isAutoDismissHeld else { return }
-        // A menu or save panel can consume the hover exit event.
+        // A menu, save panel, or share panel can consume the hover exit event.
         hoverChanged(frame.contains(pointerLocation()))
     }
 
