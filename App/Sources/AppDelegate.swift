@@ -30,8 +30,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pdfFileOpenBuffer = ImageFileOpenBuffer()
     private var projectFileOpenBuffer = ImageFileOpenBuffer()
     let networkPolicy: NetworkPolicy = .process
-    /// Sparkle update coordinator used by preferences and manual update checks.
-    let updateManager = UpdateManager(isOffline: NetworkPolicy.process.isOffline)
+    /// Always nil in this fork: the Sparkle feed belongs to upstream, so installing
+    /// an update would replace this build. Nil also hides the Updates preferences.
+    let updateManager: UpdateManager? = nil
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A hosted unit-test bundle only needs the AppKit run loop. Avoid
