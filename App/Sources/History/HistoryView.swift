@@ -90,7 +90,7 @@ struct HistoryView: View {
 
     private var mainBrowserView: some View {
         VStack(spacing: 0) {
-            filterBar
+            HistoryFilterBar(coordinator: coordinator, selectedEntries: selectedEntries)
             Divider()
 
             if let progress = coordinator.pdfImportProgress {
@@ -160,10 +160,20 @@ struct HistoryView: View {
         }
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handlePDFDrop)
     }
+}
 
-    // MARK: - Filter Bar
+// MARK: - Filter Bar
 
-    private var filterBar: some View {
+/// The filters and actions above the history grid.
+struct HistoryFilterBar: View {
+    let coordinator: HistoryCoordinator
+    let selectedEntries: [HistoryEntry]
+
+    private var selectedScreenshots: [HistoryEntry] {
+        selectedEntries.filter(coordinator.isScreenshot)
+    }
+
+    var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 1) {
                 filterButton("All", filter: .all, count: coordinator.entryCount(for: .all))
@@ -178,6 +188,15 @@ struct HistoryView: View {
             Spacer()
 
             if !selectedScreenshots.isEmpty {
+                SystemShareButton(files: { try await coordinator.systemShareFiles(for: selectedScreenshots) }) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(String(localized: "Share \(selectedScreenshots.count) screenshots"))
+                .accessibilityLabel(Text("Share \(selectedScreenshots.count) screenshots"))
+
                 Button {
                     coordinator.exportAsPDF(selectedScreenshots)
                 } label: {
@@ -235,7 +254,9 @@ struct HistoryView: View {
         .buttonStyle(.plain)
         .foregroundStyle(coordinator.currentFilter == filter ? .primary : .secondary)
     }
+}
 
+extension HistoryView {
     // MARK: - PDF Import Banners
 
     private func pdfImportProgressBanner(_ progress: HistoryCoordinator.PDFImportProgress) -> some View {

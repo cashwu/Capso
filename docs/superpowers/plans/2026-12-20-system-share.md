@@ -31,13 +31,13 @@
   - 驗收：R1–R5、R7、R8、E7–E10、E13、E15、E17–E19
   - 驗證層級：SharedKit 單元測試修改按鈕順序；`CapsoTests` 新增案例。正向：E7、E9 的已分享情況、E17、E19。負向：E9 的未分享情況、E10、E15、E18。E13 量 `toolbar`、`compactToolbar` 的 `fittingSize` 是否小於可用寬度，不量整張卡片，因為它的尺寸固定；E8 的真實面板由 T4 驗收
 
-- [ ] **T3** 歷史記錄的單張與多張分享
-  - 狀態：待實作；必要
+- [x] **T3** 歷史記錄的單張與多張分享
+  - 狀態：已完成；必要
   - 範圍：
-    - [ ] `HistoryCoordinator.systemShareFiles(for:)`
-    - [ ] 單張圖示與兩排版面（R9、R10）
-    - [ ] 頂列圖示（R11、R12）、標籤與 11 個語言的翻譯
-    - [ ] 歷史視窗預設寬度（R13）
+    - [x] `HistoryCoordinator.systemShareFiles(for:)`
+    - [x] 單張圖示與兩排版面（R9、R10）
+    - [x] 頂列圖示（R11、R12）、標籤與 11 個語言的翻譯
+    - [x] 歷史視窗預設寬度（R13）
   - 不含：錄影與 GIF、PDF 集合、頂列在窄視窗的既有問題
   - 介面變更：設計 4.2 的 `HistoryCoordinator`、`HistoryItemView`、`HistoryView`、`HistoryWindow`
   - 依賴：T1；和 T2 沒有先後

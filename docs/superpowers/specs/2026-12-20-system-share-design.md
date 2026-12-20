@@ -110,14 +110,14 @@ struct SystemSharePicker {
 | `QuickAccessActionLayout.visibleActions(sharingAvailable:)` | `.save` 之後固定加入 `.systemShare`。參數名稱不變，指的仍是雲端 |
 | `QuickAccessView` | 新增參數 `onSystemShareActiveChanged: @MainActor (Bool) -> Void`，由視窗內部處理，比照 `onDragStarted`。`toolbar`、`compactToolbar` 由 private 改為 internal，供版面測試量測 |
 | `QuickAccessWindow` | 內部新增獨立的「分享中」狀態，納入 `isAutoDismissHeld`。不共用 `suspendAutoDismiss()`，否則分享結束會解除另存新檔的暫停。`isClosing` 改為 `private(set)`，供 session 判斷 R5 |
-| `HistoryCoordinator` | 新增 `func systemShareFiles(for entries: [HistoryEntry]) async throws -> [URL]`：只取截圖、由舊到新、在背景逐張產生。每張都試過後若有失敗，移除這批已產生的檔案並丟出帶總數的 `SystemShareError` |
-| `HistoryItemView`、`HistoryView` | 把懸停按鈕列與頂列抽成測試可建立的 internal view（`HistoryItemActions`、`HistoryFilterBar`）；頂列接收完整選取，自行篩出截圖 |
+| `HistoryCoordinator` | 新增 `func systemShareFiles(for entries: [HistoryEntry]) async throws -> [URL]`：只取截圖、由舊到新、在背景逐張產生。每張都試過後若有失敗，移除這批已產生的檔案並丟出帶總數的 `SystemShareError`。`isScreenshot(_:)` 由 private 改為 internal，供懸停按鈕列與頂列判斷要不要顯示分享 |
+| `HistoryItemView`、`HistoryView` | 把懸停按鈕列與頂列抽成測試可建立的 internal view（`HistoryItemActions`、`HistoryFilterBar`）；頂列接收完整選取，自行篩出截圖。`HistoryItemView.isHovered` 由 private 改為 internal，供測試建立懸停中的卡片 |
 | `HistoryWindow` | 預設寬度 800 pt（R13） |
 | `Localizable.xcstrings` | 新增圖示標籤、多張標籤與失敗提示，補齊現有 11 個翻譯語言 |
 
-分享檔由 `QuickAccessDragFileStore` 產生，沿用預設目錄：
+分享檔由 `QuickAccessDragFileStore` 產生，卡片的沿用預設目錄：
 
-- 歷史：先等待該項目進行中的拖曳檔準備工作再寫檔，避免和它選到同一個檔名。每批建立新的 store 實例，不登記到 `dragFileURLs`，因此不受拖曳快取清除影響（R2）。不可沿用 `HistoryCoordinator.dragFileStore`：它依項目 ID 快取，編輯截圖或改輸出格式後會交出舊檔。
+- 歷史：先等待該項目編輯後的存檔（E16）再寫檔。存放在拖曳檔目錄旁的 `SystemShareFiles`，不和拖曳檔共用目錄：拖曳檔依路徑刪除，逾期的拖曳檔被清掉後，同目錄的分享檔可能用到它的檔名，之後隨項目一起刪除（違反 R2）。全部備妥時更新檔案的修改時間（R2 的 24 小時由此起算），逾期的檔案在下次從歷史分享時清除。每批建立新的 store 實例，不登記到 `dragFileURLs`。不可沿用 `HistoryCoordinator.dragFileStore`：它依項目 ID 快取，編輯截圖或改輸出格式後會交出舊檔。
 - 卡片：`systemShareFiles()` 等待進行中的拖曳檔準備工作，沒有檔案，或檔案逾期清理後同一路徑已是別張卡片的檔案時，才在背景產生；等待期間卡片已關閉並清掉檔案時，不再重新產生。不走會在主執行緒編碼的 `dragFileURL()` 備援。交給面板前更新檔案的修改時間（R2 的 24 小時由此起算），並標記為「已交出」，走現有「拖曳成功後不刪檔」的路徑。
 
 ### 4.3 設計取捨
@@ -156,7 +156,7 @@ struct SystemSharePicker {
 | E11 | 準備檔案期間關閉歷史視窗 | 不開面板、沒有提示；之後仍可正常分享 |
 | E12 | 沒設定雲端時歷史單張有 5 顆按鈕；有設定時 6 顆 | 兩排（3＋2、3＋3），在 165 pt 寬的卡片內完整顯示 |
 | E13 | 大、小卡片，有無設定雲端共四種 | 所有按鈕完整顯示，小卡片不和關閉鈕重疊 |
-| E14 | 歷史視窗為預設寬度 800 pt，選取 12 張，全部 12 種介面語言 | 頂列按鈕完整顯示 |
+| E14 | 歷史視窗為預設寬度 800 pt，歷史有 530 筆（1 筆錄影，其餘為截圖），選取 12 張，全部 12 種介面語言 | 頂列按鈕完整顯示 |
 | E15 | 分享進行中又開始另存新檔 | 分享結束不會讓卡片在另存面板開啟時自動關閉 |
 | E16 | 從歷史分享 A，編輯 A 後再分享 | 第二次收到編輯後的圖 |
 | E17 | 卡片 A 的面板開著時，按卡片 B 的分享 | A 恢復自動關閉的計時，面板改為分享 B；若再按的是 A 自己，A 維持不自動關閉，直到新面板結束 |
@@ -171,7 +171,7 @@ struct SystemSharePicker {
 |---|---|---|
 | P1 | 分享面板能否從不啟用 app 的浮動面板開啟 | `./picker`：能開啟，`show` 立即返回、不阻塞。單張可用 AirDrop、Mail、Messages、Notes 等；多張可用 AirDrop、Mail、Messages 等。當時程式處於 active 狀態，沒有驗到非 active 的情況 |
 | P2 | 面板結束有沒有通知；來源視窗關閉後會怎樣 | 以程式呼叫 `close()` 後收到 `didChoose(nil)`（1 次）。第一次開啟時面板上的 AirDrop 被選取，這不是腳本操作，因此後續畫面混有 AirDrop 視窗；來源視窗關閉後 1 秒內沒有收到通知，AirDrop 視窗仍在 |
-| P3 | 按鈕放不放得下 | `./layout`：卡片工具列加一顆，無雲端 223 pt、有雲端 257 pt，可用 268 pt；歷史 5 顆 166 pt、6 顆 200 pt。`./bar2`（App 內的真實字串、選取 12 張）：目前最寬是法文 743、西文 742、德文 727 pt；加上只有圖示的分享鈕後是 784、783、768 pt，其餘語言 750 pt 以下，英文 715、繁中 657 pt。`./bar`：帶文字的分享鈕在英文就要 781 pt，所以只用圖示 |
+| P3 | 按鈕放不放得下 | `./layout`：卡片工具列加一顆，無雲端 223 pt、有雲端 257 pt，可用 268 pt；歷史 5 顆 166 pt、6 顆 200 pt。`./bar2`（App 內的真實字串、歷史 530 筆、選取 12 張）：目前最寬是法文 743、西文 742、德文 727 pt；加上只有圖示的分享鈕後是 784、783、768 pt，其餘語言 750 pt 以下，英文 715、繁中 657 pt。筆數或選取張數的位數增加時頂列會變寬，法文、西文在千筆以上可能超過 800 pt。`./bar`：帶文字的分享鈕在英文就要 781 pt，所以只用圖示 |
 | P4 | 這台機器能否建置與測試 | `build-for-testing`（CI 的免簽章參數）成功。`swift test --package-path Packages/SharedKit` 315 個測試跑 3 次，前 2 次有 2 個 OCR 相關測試因系統 `e5rt` 錯誤失敗，第 3 次全過，與本計畫無關 |
 
 待驗證，由 T4 使用者操作確認：
