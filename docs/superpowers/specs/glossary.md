@@ -18,3 +18,7 @@
 | helper | `OCRProcessFallback` 在 Vision 失敗後啟動的另一個 Capso 程序 | `--capso-ocr-helper` | 不用於預熱 |
 | 進度提示 | 辨識超過 0.5 秒時顯示的 toast | `ToastWindow.showProgress`（建立視窗）、`OCRRequestRunner`（決定何時顯示） | 尚未實作。文字為「正在辨識文字…」 |
 | 只採用最新一次 | 新的擷取開始後，丟棄前一次的結果 | `OCRRequestRunner.run` | 尚未實作 |
+| 項目卡片 | 歷史視窗中代表一張截圖、一段錄影或一頁 PDF 的卡片 | `HistoryItemView` | 和「截圖卡片」（Quick Access）不同 |
+| PDF 集合卡片 | 歷史視窗中代表一個 PDF 集合的卡片 | `HistoryCollectionCard` | 打開後的每一頁是項目卡片 |
+| 資訊列 | 卡片圖片下方顯示名稱、時間與尺寸（或頁數）的區域 | `HistoryCardFooter` 的 `info` | 尚未實作（型別名稱） |
+| 工具列 | 游標在卡片上時，取代資訊列的一排操作圖示 | `HistoryCardFooter` 的 `toolbar`、`HistoryItemActions`、`HistoryToolbarCell`（一格） | 尚未實作。和歷史視窗的頂列（`HistoryFilterBar`）、截圖卡片的工具列（`QuickAccessView.toolbar`）不同 |
