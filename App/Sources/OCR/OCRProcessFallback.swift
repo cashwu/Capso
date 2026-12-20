@@ -16,10 +16,6 @@ enum OCRProcessFallback {
     private static let helperArgument = "--capso-ocr-helper"
     private static let router = OCRFallbackRouter()
 
-    static var shouldSkipPrewarm: Bool {
-        ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27
-    }
-
     static func recognize(
         image: CGImage,
         languages: [String]? = nil,

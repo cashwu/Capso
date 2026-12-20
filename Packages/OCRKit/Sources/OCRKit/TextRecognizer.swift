@@ -1,6 +1,7 @@
 // Packages/OCRKit/Sources/OCRKit/TextRecognizer.swift
 import Foundation
 import CoreGraphics
+import CoreText
 import os
 import Vision
 
@@ -190,28 +191,65 @@ public enum TextRecognizer {
         }
     }
 
-    /// Prewarm Vision's text-recognition models so the first real OCR request
-    /// doesn't pay the one-time model-loading cost. Runs a throwaway request
-    /// (with the same configuration as a real call) on a blank image.
+    /// Makes the Vision models that text captures use ready, so the first real
+    /// OCR request doesn't wait for them.
+    ///
+    /// Vision compiles its models per app and macOS build, in three groups it
+    /// picks by the script in the image: Chinese/Japanese, English, and others
+    /// such as Arabic. A blank image only reaches the first group, so this
+    /// recognizes one image of text per group, with the settings of a real call.
+    ///
+    /// Captures also look for QR codes. The first detection returns quickly but
+    /// leaves Vision compiling that model for about a second, which slows down
+    /// any recognition meanwhile. Detecting first lets that overlap with
+    /// compiling the text models.
+    ///
+    /// Must run in the process that does the OCR and not in a helper: when two
+    /// processes compile at the same time, both fail, and every later
+    /// recognition in those processes fails too.
+    ///
     /// Safe to call from a background task at app launch; errors are ignored.
     public static func prewarm() async {
-        guard let image = makeBlankImage() else { return }
-        _ = try? await recognize(image: image, level: .accurate, detectURLs: false)
+        await prewarm(detectQRCodes: BarcodeRecognizer.detectQRCodes, run: recognizeWithVision)
     }
 
-    private static func makeBlankImage() -> CGImage? {
-        let size = 64
+    /// Prewarming with injectable runners, so a failing step can be exercised
+    /// without a real Vision fault.
+    static func prewarm(
+        detectQRCodes: @Sendable (CGImage) async throws -> [TextRegion],
+        run: @Sendable (CGImage, [String]?, RecognitionLevel, Bool) async throws -> [TextRegion]
+    ) async {
+        let images = ["擷取文字", "Capture text", "التقاط النص"].compactMap(makeTextImage)
+        if let image = images.first {
+            _ = try? await detectQRCodes(image)
+        }
+        for image in images {
+            _ = try? await run(image, nil, .accurate, false)
+        }
+    }
+
+    private static func makeTextImage(_ text: String) -> CGImage? {
+        let font = CTFontCreateUIFontForLanguage(.system, 48, nil)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(
+            string: text,
+            attributes: font.map { [NSAttributedString.Key(kCTFontAttributeName as String): $0] }
+        ))
+        let margin: CGFloat = 24
+        let textBounds = CTLineGetBoundsWithOptions(line, [])
+        let size = CGSize(width: ceil(textBounds.width) + margin * 2, height: ceil(textBounds.height) + margin * 2)
         guard let context = CGContext(
             data: nil,
-            width: size,
-            height: size,
+            width: Int(size.width),
+            height: Int(size.height),
             bitsPerComponent: 8,
             bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return nil }
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+        context.fill(CGRect(origin: .zero, size: size))
+        context.textPosition = CGPoint(x: margin - textBounds.minX, y: margin - textBounds.minY)
+        CTLineDraw(line, context)
         return context.makeImage()
     }
 
