@@ -1,8 +1,8 @@
 # 系統分享：task 文件
 
-規格以[設計文件](../specs/2026-12-20-system-share-design.md)為準（R＝規則、E＝驗收範例），用語見[術語表](../specs/glossary.md)。
+規格以[設計文件](../../specs/2026-12-20-system-share-design.md)為準（R＝規則、E＝驗收範例），用語見[術語表](../../specs/glossary.md)。
 
-每個 task 做完時都要符合[完成條件](../../tdd.md#6-完成條件)，執行[驗證指令](../../tdd.md#4-驗證指令)中的建置、`SharedKit` 測試與 app 測試。
+每個 task 做完時都要符合[完成條件](../../../tdd.md#6-完成條件)，執行[驗證指令](../../../tdd.md#4-驗證指令)中的建置、`SharedKit` 測試與 app 測試。
 
 `CapsoTests` 在真正的 Capso app 內執行，是自動測試能到的最接近真實的一層；macOS 分享面板本身到不了，測試把 `SystemShareSession.shared.picker` 換成替身（結束後還原），再從視窗內的 `SystemShareAnchorView` 觸發，不會開出真的面板。面板由 T4 驗收（使用者已確認）。測試用的歷史資料一律用暫存目錄的 `HistoryStore(directory:)`，不讀寫使用者的歷史。
 
@@ -44,11 +44,11 @@
   - 驗收：R1–R4、R9–R13、E1–E6、E12、E14、E16
   - 驗證層級：`CapsoTests` 新增案例，使用真實的 `HistoryStore` 與圖檔。正向：E1、E3、E5、E6、E16。負向：E2、E4。E12、E14 量 `HistoryItemActions`、`HistoryFilterBar` 的 `fittingSize`。E14 以 `.environment(\.locale, …)` 逐一切換語言，並先確認法文寬度大於英文，證明語言真的有切換；Export PDF 與 Import PDF 目前沒有翻譯，各語言寬度相同
 
-- [ ] **T4** 實機驗收
-  - 狀態：受 T2、T3 阻擋；必要
+- [x] **T4** 實機驗收
+  - 狀態：已完成；必要
   - 範圍：
-    - [ ] Claude 建置測試版並提供完整的 fish 指令
-    - [ ] 使用者操作下列項目並告訴 Claude 結果，Claude 記錄在本文件
+    - [x] Claude 建置測試版並提供完整的 fish 指令
+    - [x] 使用者操作下列項目並告訴 Claude 結果，Claude 記錄在本文件
   - 介面變更：無；驗收推翻假設時，依設計第 6 節只改 `SystemSharePicker.live`，並重跑完整測試
   - 依賴：T2、T3
   - 開始前：測試版和正式版使用相同的 bundle ID、設定與歷史資料夾。使用者先結束正式版，再備份 `~/Library/Application Support/com.awesomemacapps.capso` 與 `~/Library/Preferences/com.awesomemacapps.capso.plist`；測試版可能要重新授權螢幕錄製，換回正式版時可能要再授權一次。E2 的檔案遺失不在實機操作，避免動到真實歷史
@@ -60,3 +60,4 @@
     5. 選取多張大圖分享時，畫面不凍結，準備期間分享圖示變淡
     6. 大、小卡片與歷史兩排按鈕看起來正常
     7. 開啟自動關閉，從卡片開啟分享面板後，用快捷鍵擷取全螢幕：記錄面板是否仍開著，還開著就按空白處關閉。之後把游標移到卡片外，原卡片照設定秒數關閉
+  - 結果（2026-12-20，macOS 27.3，commit `2acc403` 的 Release 建置，以 Apple Development 憑證簽章並安裝到 `/Applications`）：使用者回報測試都正常，沒有需要調整的項目。沒有逐項描述，第 7 項擷取時面板是否仍開著沒有記錄

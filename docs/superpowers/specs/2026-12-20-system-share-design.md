@@ -1,6 +1,6 @@
 # 系統分享：設計
 
-相關文件：[task 文件](../plans/2026-12-20-system-share.md)、[術語表](glossary.md)。基準 commit：`a644e16`。
+相關文件：[task 文件](../plans/archive/2026-12-20-system-share.md)、[術語表](glossary.md)。基準 commit：`a644e16`。
 
 ## 1. 要解決的問題與成功條件
 
@@ -163,7 +163,7 @@ struct SystemSharePicker {
 | E18 | 準備檔案期間關閉卡片，檔案在關閉動畫中備妥 | 不開面板、沒有提示 |
 | E19 | 卡片的拖曳檔已產生 25 小時，分享後再出現一張新卡片 | 剛分享的檔案仍在 |
 
-## 6. 探針結果與待驗證
+## 6. 探針結果與實機確認
 
 探針目錄：`/tmp/capso-share-probe.B60j`（暫存，不進 repo）。環境：macOS 27.3、Xcode 27.3。
 
@@ -174,7 +174,7 @@ struct SystemSharePicker {
 | P3 | 按鈕放不放得下 | `./layout`：卡片工具列加一顆，無雲端 223 pt、有雲端 257 pt，可用 268 pt；歷史 5 顆 166 pt、6 顆 200 pt。`./bar2`（App 內的真實字串、歷史 530 筆、選取 12 張）：目前最寬是法文 743、西文 742、德文 727 pt；加上只有圖示的分享鈕後是 784、783、768 pt，其餘語言 750 pt 以下，英文 715、繁中 657 pt。筆數或選取張數的位數增加時頂列會變寬，法文、西文在千筆以上可能超過 800 pt。`./bar`：帶文字的分享鈕在英文就要 781 pt，所以只用圖示 |
 | P4 | 這台機器能否建置與測試 | `build-for-testing`（CI 的免簽章參數）成功。`swift test --package-path Packages/SharedKit` 315 個測試跑 3 次，前 2 次有 2 個 OCR 相關測試因系統 `e5rt` 錯誤失敗，第 3 次全過，與本計畫無關 |
 
-待驗證，由 T4 使用者操作確認：
+以下由 T4 使用者操作確認，2026-12-20 回報正常，`SystemSharePicker.live` 不必修改：
 
 - 使用者點空白處取消時，系統有送出通知（R8 依賴它）。沒有送出時，改以面板視窗關閉判斷，只改 `SystemSharePicker.live`。
 - Capso 不是目前 app 時，從卡片開啟面板並實際傳送（P1 沒驗到）。開不了時，在 `live` 內先啟用 Capso 再開面板，比照 `SavePanelPresentation.prepareForModalSession()`。

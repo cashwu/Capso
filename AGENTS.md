@@ -8,7 +8,7 @@
 
 - [docs/tdd.md](docs/tdd.md)：TDD 循環、測試隔離規則、驗證指令與完成條件。
 - [docs/superpowers/specs/](docs/superpowers/specs/)：各功能的設計，包含不做清單、行為規則、介面變更與驗收範例。
-- [docs/superpowers/plans/](docs/superpowers/plans/)：各功能的 task，包含範圍、依賴、驗收條件與完成狀態。
+- [docs/superpowers/plans/](docs/superpowers/plans/)：各功能的 task，包含範圍、依賴、驗收條件與完成狀態。全部完成的移到 [archive/](docs/superpowers/plans/archive/)。
 - [glossary.md](docs/superpowers/specs/glossary.md)：術語與對應的程式碼名稱，命名衝突時以它為準。
 - [README.md](README.md)、[CONTRIBUTING.md](CONTRIBUTING.md)：上游的產品介紹、架構與環境安裝說明。
 
