@@ -12,7 +12,7 @@ struct HistoryItemView: View {
     var onRemoveFromCollection: (() -> Void)? = nil
     var onMoveEarlier: (() -> Void)? = nil
     var onMoveLater: (() -> Void)? = nil
-    @State private var isHovered = false
+    @State var isHovered = false
     @State private var thumbnailImage: NSImage?
 
     // Cloud upload state for this item
@@ -114,7 +114,14 @@ struct HistoryItemView: View {
 
                 // Hover action buttons
                 if isHovered {
-                    hoverActionButtons
+                    HistoryItemActions(
+                        entry: entry,
+                        coordinator: coordinator,
+                        thumbnail: thumbnailImage,
+                        isUploading: isUploading,
+                        onUpload: { Task { await performUpload() } },
+                        onRemoveFromCollection: onRemoveFromCollection
+                    )
                         .transition(.opacity.combined(with: .scale(scale: 0.9)))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 }
@@ -201,30 +208,86 @@ struct HistoryItemView: View {
             )
         }
     }
+}
 
-    // MARK: - Hover Action Buttons
+// MARK: - Hover Action Buttons
 
-    private var hoverActionButtons: some View {
-        HStack(spacing: 4) {
-            if onRemoveFromCollection == nil, isScreenshot, let thumbnailImage {
-                dragActionButton(thumbnail: thumbnailImage)
+/// The buttons over a capture while the pointer is on it.
+struct HistoryItemActions: View {
+    let entry: HistoryEntry
+    let coordinator: HistoryCoordinator
+    let thumbnail: NSImage?
+    var isUploading = false
+    var onUpload: () -> Void = {}
+    var onRemoveFromCollection: (() -> Void)? = nil
+
+    private enum Action {
+        case drag, copy, save, systemShare, edit, removeFromCollection, cloud
+    }
+
+    private var actions: [Action] {
+        let isInCollection = onRemoveFromCollection != nil
+        let isShareable = !isInCollection && coordinator.isScreenshot(entry)
+        var actions: [Action] = []
+        if isShareable, thumbnail != nil { actions.append(.drag) }
+        actions += [.copy, .save]
+        if isShareable { actions.append(.systemShare) }
+        actions.append(.edit)
+        if isInCollection {
+            actions.append(.removeFromCollection)
+        } else if entry.cloudURL != nil || coordinator.shareCoordinator != nil {
+            actions.append(.cloud)
+        }
+        return actions
+    }
+
+    /// The narrowest card is 165 pt wide, and five buttons in a row need 166 pt.
+    private var rows: [[Action]] {
+        let actions = actions
+        guard actions.count > 4 else { return [actions] }
+        return stride(from: 0, to: actions.count, by: 3).map { Array(actions[$0..<min($0 + 3, actions.count)]) }
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(rows, id: \.self) { row in
+                HStack(spacing: 4) {
+                    ForEach(row, id: \.self) { button(for: $0) }
+                }
             }
+        }
+    }
 
+    @ViewBuilder
+    private func button(for action: Action) -> some View {
+        switch action {
+        case .drag:
+            if let thumbnail {
+                dragActionButton(thumbnail: thumbnail)
+            }
+        case .copy:
             actionButton("doc.on.doc") { coordinator.copyToClipboard(entry) }
                 .help(String(localized: "Copy to Clipboard"))
-
+        case .save:
             actionButton("square.and.arrow.down") { coordinator.saveToFile(entry) }
                 .help(String(localized: "Save to..."))
-
+        case .systemShare:
+            SystemShareButton(files: { try await coordinator.systemShareFiles(for: [entry]) }) {
+                actionButtonFace("square.and.arrow.up")
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Share"))
+            .accessibilityLabel(Text("Share"))
+        case .edit:
             actionButton("pencil.tip.crop.circle") { coordinator.editEntry(entry) }
                 .help(String(localized: "Edit"))
-
+        case .removeFromCollection:
             if let onRemoveFromCollection {
                 actionButton("minus.circle", action: onRemoveFromCollection)
                     .help(String(localized: "Remove from PDF Collection"))
-            } else {
-                cloudActionButton
             }
+        case .cloud:
+            cloudActionButton
         }
     }
 
@@ -266,14 +329,16 @@ struct HistoryItemView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 7))
             } else {
                 actionButton("icloud.and.arrow.up") {
-                    Task { await performUpload() }
+                    onUpload()
                 }
                 .help(String(localized: "Upload to cloud"))
             }
         }
         // No cloud configured → no cloud button
     }
+}
 
+extension HistoryItemView {
     private func performUpload() async {
         guard !isUploading else { return }
         isUploading = true
@@ -353,7 +418,9 @@ struct HistoryItemView: View {
                 }
         }
     }
+}
 
+extension HistoryItemActions {
     private func actionButton(_ systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             actionButtonFace(systemImage)
@@ -373,7 +440,9 @@ struct HistoryItemView: View {
                     .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
             )
     }
+}
 
+extension HistoryItemView {
     @ViewBuilder
     private var contextMenu: some View {
         Button("Copy to Clipboard") { coordinator.copyToClipboard(entry) }

@@ -6,7 +6,7 @@
 | 雲端分享 | 上傳到使用者設定的雲端空間並取得公開連結 | `ShareCoordinator`、`ShareKit`、`sharingAvailable` | 既有功能（Cloud Share） |
 | 分享面板 | macOS 列出分享目的地的系統介面 | `SystemSharePicker`、`NSSharingServicePicker` | 不叫分享選單 |
 | 截圖卡片 | 截圖後出現在螢幕角落的浮動視窗 | `QuickAccessWindow`、`QuickAccessView` | 既有功能（Quick Access，快速存取）；錄影的是 `RecordingPreviewWindow`，不同 |
-| 分享檔 | 為系統分享產生、已交給分享面板的暫存圖片檔 | `systemShareFiles` | 與拖曳檔（`dragFileURL`）格式與存放目錄相同，但交出後不隨來源刪除 |
+| 分享檔 | 為系統分享產生、已交給分享面板的暫存圖片檔 | `systemShareFiles` | 格式與拖曳檔（`dragFileURL`）相同，但交出後不隨來源刪除。歷史的存放在獨立目錄 `SystemShareFiles`，卡片的和拖曳檔同目錄 |
 | 自動關閉 | 截圖卡片在設定秒數後自行關閉 | `quickAccessAutoClose`、`isAutoDismissHeld` | 程式內部也稱 auto-dismiss |
 | 擷取文字 | 框選畫面後辨識文字，包含 Instant OCR 與 Visual OCR | `OCRCoordinator` | 選單為「擷取文字（OCR）」 |
 | Instant OCR | 框選後直接把文字複製到剪貼簿 | `startInstantOCR` | |

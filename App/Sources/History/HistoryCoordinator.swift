@@ -56,6 +56,8 @@ final class HistoryCoordinator {
     private let dragFileStore = QuickAccessDragFileStore()
     private var dragFileURLs: [UUID: URL] = [:]
     private var dragPreparationTasks: [UUID: Task<Void, Never>] = [:]
+    /// The last edit of each entry, which writes its image in the background.
+    private var imageReplacementTasks: [UUID: Task<Void, Never>] = [:]
     private var pendingCloudURLs = PendingHistoryCloudURLTracker()
     private var pdfImportTask: Task<Void, Never>?
 
@@ -1005,6 +1007,61 @@ final class HistoryCoordinator {
         }
     }
 
+    /// Writes the screenshots among `entries` to files for system share, oldest first.
+    /// Unlike drag files, these are not deleted with their entry: AirDrop or Mail may
+    /// read them after the share panel has closed.
+    ///
+    /// Throws `SystemShareError` and keeps no file if any screenshot could not be written.
+    func systemShareFiles(for entries: [HistoryEntry]) async throws -> [URL] {
+        let screenshots = entries.filter(isScreenshot).sorted { $0.createdAt < $1.createdAt }
+        let originalURLs = screenshots.map(fullImageURL)
+        let output = settings.screenshotOutputOptions
+        let template = settings.screenshotFilenameTemplate
+        // These may still be replacing an original after an edit.
+        let pendingEdits = screenshots.compactMap { imageReplacementTasks[$0.id] }
+
+        return try await Task.detached(priority: .userInitiated) {
+            for edit in pendingEdits {
+                await edit.value
+            }
+            // Apart from the drag files, which are deleted by path: a shared file could take
+            // the name of an outdated one and be deleted in its place.
+            let store = QuickAccessDragFileStore(
+                directory: QuickAccessDragFileStore().directory.deletingLastPathComponent()
+                    .appendingPathComponent("SystemShareFiles", isDirectory: true)
+            )
+            var files: [URL] = []
+            for (entry, originalURL) in zip(screenshots, originalURLs) {
+                autoreleasepool {
+                    guard let originalURL,
+                          let image = Self.loadCGImage(from: originalURL),
+                          let file = try? store.fileURL(
+                              for: image,
+                              id: entry.id,
+                              output: output,
+                              date: entry.createdAt,
+                              sourceAppName: entry.sourceAppName,
+                              sourceWindowTitle: entry.sourceWindowTitle,
+                              template: template,
+                              pixelScale: ImagePixelScale.ofImageFile(at: originalURL)
+                          ) else { return }
+                    files.append(file)
+                }
+            }
+            guard files.count == screenshots.count else {
+                for file in files {
+                    try? FileManager.default.removeItem(at: file)
+                }
+                throw SystemShareError(failedCount: screenshots.count - files.count)
+            }
+            // Old files are deleted by modification date, which must count from the handover.
+            for file in files {
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+            }
+            return files
+        }.value
+    }
+
     func editEntry(_ entry: HistoryEntry) {
         if !isScreenshot(entry) {
             if let videoURL = fullImageURL(for: entry) {
@@ -1063,7 +1120,7 @@ final class HistoryCoordinator {
               let fullURL = fullImageURL(for: entry),
               let thumbnailURL = thumbnailURL(for: entry) else { return }
 
-        Task.detached(priority: .utility) {
+        imageReplacementTasks[entry.id] = Task.detached(priority: .utility) {
             guard let pngData = ImageUtilities.pngData(from: image, pixelScale: pixelScale) else { return }
             do {
                 try pngData.write(to: fullURL, options: [.atomic])
@@ -1098,7 +1155,7 @@ final class HistoryCoordinator {
         }
     }
 
-    private func isScreenshot(_ entry: HistoryEntry) -> Bool {
+    func isScreenshot(_ entry: HistoryEntry) -> Bool {
         switch entry.captureMode {
         case .area, .fullscreen, .window, .pdfPage:
             return true
