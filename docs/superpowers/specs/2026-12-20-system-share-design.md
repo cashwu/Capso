@@ -29,7 +29,7 @@
 - **R2** 已交給分享面板的檔案，不因卡片關閉、歷史項目被刪除、被編輯或清空歷史而刪除；從交出時起算，至少保留 24 小時，之後由暫存檔既有的逾期清理移除。原因：AirDrop、Mail 可能在面板關閉後才讀檔，而卡片的檔案在卡片出現時就已產生。
 - **R3** 任何一張無法準備（檔案遺失、讀不到、寫不出暫存檔）時，整批都不分享，不開面板（使用者決定）。每張都試過後才回報失敗總數，以既有的 `ToastWindow` 顯示在來源視窗所在的螢幕，和卡片儲存失敗的提示方式一致。
 - **R4** 準備檔案期間不可凍結畫面，卡片的檔案還沒備妥就按分享時也一樣。這段期間所有分享圖示變淡並停用，再按不會有任何作用。
-- **R5** 準備結束時（不論成功或失敗），來源視窗已關閉、隱藏或正在播放關閉動畫，就不開面板，也不提示。擷取新截圖時卡片會短暫隱藏，剛好在此時備妥也照此規則取消。
+- **R5** 準備結束時（不論成功或失敗），來源視窗已關閉、隱藏或正在播放關閉動畫，就不開面板，也不提示。擷取新截圖時卡片會短暫隱藏，把圖片拖到其他 app 時卡片會變透明，剛好在此時備妥也照此規則取消。
 - **R6** 面板一旦開啟，游標移開、圖示消失、清單捲動或來源視窗關閉，都不主動關閉面板。面板開著時再按任何一處的分享（包含同一張卡片），在按下當時就關閉舊面板並結束前一次分享，再開始新的一次。
 
 ### 左下角截圖卡片
@@ -56,10 +56,12 @@
 SystemShareButton(files: { try await systemShareFiles() }, onActiveChanged: onSystemShareActiveChanged) {
     toolFace(.systemShare, icon: "square.and.arrow.up", isPrimary: false)
 }
+.buttonStyle(.plain)   // 外觀由呼叫端決定，停用時的變淡也來自按鈕樣式
 // 歷史單張
 SystemShareButton(files: { try await coordinator.systemShareFiles(for: [entry]) }) {
     actionButtonFace("square.and.arrow.up")
 }
+.buttonStyle(.plain)
 // 歷史多張：files 在按下時取 selectedScreenshots
 ```
 
@@ -176,6 +178,7 @@ struct SystemSharePicker {
 
 - 使用者點空白處取消時，系統有送出通知（R8 依賴它）。沒有送出時，改以面板視窗關閉判斷，只改 `SystemSharePicker.live`。
 - Capso 不是目前 app 時，從卡片開啟面板並實際傳送（P1 沒驗到）。開不了時，在 `live` 內先啟用 Capso 再開面板，比照 `SavePanelPresentation.prepareForModalSession()`。
+- 面板開著時擷取新截圖，卡片會短暫隱藏。面板若因此關閉，系統有送出通知（R8 依賴它）。沒有送出時，同樣改以面板視窗關閉判斷，只改 `SystemSharePicker.live`。
 
 ## 7. 實作順序
 

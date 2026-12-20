@@ -6,12 +6,12 @@
 
 `CapsoTests` 在真正的 Capso app 內執行，是自動測試能到的最接近真實的一層；macOS 分享面板本身到不了，測試把 `SystemShareSession.shared.picker` 換成替身（結束後還原），再從視窗內的 `SystemShareAnchorView` 觸發，不會開出真的面板。面板由 T4 驗收（使用者已確認）。測試用的歷史資料一律用暫存目錄的 `HistoryStore(directory:)`，不讀寫使用者的歷史。
 
-- [ ] **T1** 共用的系統分享按鈕
-  - 狀態：待實作；必要
+- [x] **T1** 共用的系統分享按鈕
+  - 狀態：已完成；必要
   - 範圍：
-    - [ ] `SystemShareButton`、`SystemShareSession`、`SystemSharePicker`、`SystemShareError`（設計 4.1）
-    - [ ] `QuickAccessWindow.isClosing` 改為 `private(set)`，供 session 判斷 R5
-    - [ ] 失敗提示的文字與 11 個語言的翻譯
+    - [x] `SystemShareButton`、`SystemShareSession`、`SystemSharePicker`、`SystemShareError`（設計 4.1）
+    - [x] `QuickAccessWindow.isClosing` 改為 `private(set)`，供 session 判斷 R5
+    - [x] 失敗提示的文字與 11 個語言的翻譯
   - 不含：任何畫面上的圖示
   - 介面變更：設計 4.1，以及 4.2 的 `isClosing`
   - 依賴：無
@@ -19,7 +19,7 @@
   - 驗證層級：`CapsoTests` 新增案例。正向：檔案備妥後替身面板收到同一批檔案。負向：`files` 丟出錯誤時不開面板，並回報張數；準備期間的第二次按下不呼叫 `onActiveChanged`（E10）；準備期間隱藏視窗（E11）。另確認 `isPreparing` 在準備期間為 true、結束後為 false；取代分享時的回呼順序（E17 兩種情況）。按鈕本身還沒放上畫面，以測試視窗承載
 
 - [ ] **T2** 左下角截圖卡片的分享圖示
-  - 狀態：受 T1 阻擋；必要
+  - 狀態：待實作；必要
   - 範圍：
     - [ ] `QuickAccessActionKind.systemShare` 與按鈕順序，更新 `QuickAccessActionLayoutTests`
     - [ ] 卡片圖示、標籤、輔助說明與 11 個語言的翻譯
@@ -32,7 +32,7 @@
   - 驗證層級：SharedKit 單元測試修改按鈕順序；`CapsoTests` 新增案例。正向：E7、E9 的已分享情況、E17、E19。負向：E9 的未分享情況、E10、E15、E18。E13 量 `toolbar`、`compactToolbar` 的 `fittingSize` 是否小於可用寬度，不量整張卡片，因為它的尺寸固定；E8 的真實面板由 T4 驗收
 
 - [ ] **T3** 歷史記錄的單張與多張分享
-  - 狀態：受 T1 阻擋；必要
+  - 狀態：待實作；必要
   - 範圍：
     - [ ] `HistoryCoordinator.systemShareFiles(for:)`
     - [ ] 單張圖示與兩排版面（R9、R10）
@@ -59,3 +59,4 @@
     4. 歷史選 3 張一起分享，對方收到 3 張
     5. 選取多張大圖分享時，畫面不凍結，準備期間分享圖示變淡
     6. 大、小卡片與歷史兩排按鈕看起來正常
+    7. 開啟自動關閉，從卡片開啟分享面板後，用快捷鍵擷取全螢幕：記錄面板是否仍開著，還開著就按空白處關閉。之後把游標移到卡片外，原卡片照設定秒數關閉

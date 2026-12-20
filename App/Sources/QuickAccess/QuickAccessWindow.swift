@@ -41,7 +41,7 @@ final class QuickAccessWindow: NSPanel, NSMenuDelegate {
     private var isAnimatingEntrance = false
     private var entranceAnimationID = UUID()
     private var closeAnimationID = UUID()
-    private var isClosing = false
+    private(set) var isClosing = false
     private var anchoredPosition: QuickAccessPosition
     private let settings: AppSettings
     let cardSize: QuickAccessCardSize
