@@ -41,11 +41,16 @@ public enum CompositorExporter {
         cursorImage: SendableCIImage = SendableCIImage(nil),
         cursorSprites: CursorSpriteBank? = nil,
         cursorOverlayProvider: CursorOverlayProvider? = nil,
+        keystrokeTimeline: KeystrokeTimeline? = nil,
+        keystrokeOverlay: KeystrokeOverlayStyle = .default,
+        captionTimeline: CaptionTimeline? = nil,
+        captionStyle: CaptionStyle = .default,
         applyTrimRegions: Bool = true,
         destination: URL,
         quality: ExportQuality,
         codec: VideoCodec = .h264,
         audioMix: [AudioTrackMix] = [],
+        normalizeAudio: Bool = false,
         progress: (@Sendable (Double) -> Void)? = nil,
         status: (@Sendable (ExportStatus) -> Void)? = nil
     ) async throws -> URL {
@@ -67,11 +72,16 @@ public enum CompositorExporter {
                 cursorOverlayProvider: cursorOverlayProvider,
                 motionBlur: project.motionBlur,
                 camera: await cameraSampler(for: project),
-                cameraOverlay: project.cameraOverlay
+                cameraOverlay: project.cameraOverlay,
+                keystrokeTimeline: keystrokeTimeline,
+                keystrokeOverlay: keystrokeOverlay,
+                captionTimeline: captionTimeline,
+                captionStyle: captionStyle
             ),
             quality: quality,
             codec: codec,
             audioMix: audioMix,
+            normalizeAudio: normalizeAudio,
             destination: destination,
             progress: progress,
             status: status
@@ -87,6 +97,10 @@ public enum CompositorExporter {
         cursorImage: SendableCIImage = SendableCIImage(nil),
         cursorSprites: CursorSpriteBank? = nil,
         cursorOverlayProvider: CursorOverlayProvider? = nil,
+        keystrokeTimeline: KeystrokeTimeline? = nil,
+        keystrokeOverlay: KeystrokeOverlayStyle = .default,
+        captionTimeline: CaptionTimeline? = nil,
+        captionStyle: CaptionStyle = .default,
         applyTrimRegions: Bool = true,
         destination: URL,
         quality: ExportQuality,
@@ -111,7 +125,11 @@ public enum CompositorExporter {
                 cursorOverlayProvider: cursorOverlayProvider,
                 motionBlur: project.motionBlur,
                 camera: await cameraSampler(for: project),
-                cameraOverlay: project.cameraOverlay
+                cameraOverlay: project.cameraOverlay,
+                keystrokeTimeline: keystrokeTimeline,
+                keystrokeOverlay: keystrokeOverlay,
+                captionTimeline: captionTimeline,
+                captionStyle: captionStyle
             ),
             quality: quality,
             destination: destination,
@@ -167,6 +185,12 @@ struct FrameEffects: Sendable {
     let motionBlur: MotionBlurLevel
     let camera: CameraFrameSampler?
     let cameraOverlay: CameraOverlayStyle
+    /// `nil` when no keystrokes would be visible.
+    let keystrokeTimeline: KeystrokeTimeline?
+    let keystrokeOverlay: KeystrokeOverlayStyle
+    /// `nil` when no captions would be visible.
+    let captionTimeline: CaptionTimeline?
+    let captionStyle: CaptionStyle
 
     init(
         sourceSize: CGSize,
@@ -179,7 +203,11 @@ struct FrameEffects: Sendable {
         cursorOverlayProvider: CursorOverlayProvider?,
         motionBlur: MotionBlurLevel,
         camera: CameraFrameSampler?,
-        cameraOverlay: CameraOverlayStyle
+        cameraOverlay: CameraOverlayStyle,
+        keystrokeTimeline: KeystrokeTimeline?,
+        keystrokeOverlay: KeystrokeOverlayStyle,
+        captionTimeline: CaptionTimeline?,
+        captionStyle: CaptionStyle
     ) {
         self.sourceSize = sourceSize
         self.compositor = FrameCompositor(
@@ -196,6 +224,25 @@ struct FrameEffects: Sendable {
         self.motionBlur = motionBlur
         self.camera = camera
         self.cameraOverlay = cameraOverlay
+        let showsKeystrokes = keystrokeOverlay.enabled
+            && keystrokeTimeline?.hasVisibleEvents(shortcutsOnly: keystrokeOverlay.shortcutsOnly) == true
+        self.keystrokeTimeline = showsKeystrokes ? keystrokeTimeline : nil
+        self.keystrokeOverlay = keystrokeOverlay
+        self.captionTimeline = captionStyle.enabled && captionTimeline?.isEmpty == false ? captionTimeline : nil
+        self.captionStyle = captionStyle
+    }
+
+    /// Keystrokes and captions come and go while the screen is still, when a recording has no
+    /// frames to draw them on.
+    private var hasTimedOverlays: Bool { keystrokeTimeline != nil || captionTimeline != nil }
+
+    private func rendersAtFixedRate(_ timeline: CompositionTimeline) -> Bool {
+        timeline.hasSpeedChanges || hasTimedOverlays
+    }
+
+    func frameRate(for video: SourceVideo, timeline: CompositionTimeline) -> Double {
+        guard rendersAtFixedRate(timeline) else { return video.fps }
+        return hasTimedOverlays ? max(30, video.steadyFPS) : video.steadyFPS
     }
 
     /// Rendered frames are Rec. 709; the writer has to tag them the same way.
@@ -230,7 +277,7 @@ struct FrameEffects: Sendable {
             }
         )
         composition.renderSize = targetSize
-        if timeline.hasSpeedChanges {
+        if rendersAtFixedRate(timeline) {
             composition.useFixedFrameRate(fps)
         } else {
             composition.frameDuration = CMTime(fps: fps)
@@ -296,7 +343,11 @@ struct FrameEffects: Sendable {
             time: time,
             motionBlur: blurParams,
             cameraFrame: camera?.frame(at: time),
-            cameraOverlay: cameraOverlay
+            cameraOverlay: cameraOverlay,
+            keystrokeDisplay: keystrokeTimeline?.activeDisplay(at: time, shortcutsOnly: keystrokeOverlay.shortcutsOnly),
+            keystrokeStyle: keystrokeOverlay,
+            captionText: captionTimeline?.activeCue(at: time)?.text,
+            captionStyle: captionStyle
         )
 
         let outputSize = compositor.outputSize

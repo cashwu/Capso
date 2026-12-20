@@ -48,11 +48,16 @@ enum AnnotationToolbarChrome {
 
     static func showsFillToggle(for tool: AnnotationTool, isFontSizeMode: Bool) -> Bool {
         switch tool {
-        case .counter, .arrow, .line, .highlighter, .pixelate:
+        case .counter, .arrow, .line, .highlighter, .pixelate, .loupe:
             return false
         default:
             return !isFontSizeMode
         }
+    }
+
+    /// Also offered for a loupe picked with the Select tool.
+    static func showsLoupeMagnification(for tool: AnnotationTool, selectedObject: (any AnnotationObject)?) -> Bool {
+        tool == .loupe || (tool == .select && selectedObject is LoupeObject)
     }
 }
 
@@ -70,6 +75,7 @@ extension AnnotationTool {
         case .counter: return "number.circle.fill"
         case .highlighter: return "highlighter"
         case .spotlight: return "flashlight.on.fill"
+        case .loupe: return "plus.magnifyingglass"
         }
     }
 }
@@ -136,11 +142,12 @@ struct AnnotationToolbarIconFace: View {
     var isActive = false
     var isPrimary = false
     var isEnabled = true
+    var isGlyphHidden = false
 
     var body: some View {
         Image(systemName: systemName)
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(isGlyphHidden ? .clear : .white)
             .frame(width: 30, height: 28)
             .background(AnnotationToolbarChrome.buttonBackground(
                 isActive: isActive,
@@ -196,6 +203,7 @@ struct AnnotationToolbarSegmentedControl<Option: Hashable, Label: View>: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: itemHelp(option)))
                 .floatingHelp(verbatim: itemHelp(option))
             }
         }
@@ -222,6 +230,82 @@ struct AnnotationToolbarRedactionModeControl: View {
                 .font(.system(size: 11, weight: .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+        }
+    }
+}
+
+struct AnnotationToolbarLoupeMagnificationControl: View {
+    static let storageKey = "annotationLoupeMagnification"
+
+    @Binding var selection: CGFloat
+
+    var body: some View {
+        AnnotationToolbarSegmentedControl(
+            options: LoupeObject.magnifications,
+            selection: $selection,
+            itemWidth: 38,
+            help: "Magnification",
+            itemHelp: Self.title
+        ) { magnification in
+            Text(verbatim: Self.title(magnification))
+                .font(.system(size: 11, weight: .semibold))
+                .monospacedDigit()
+        }
+    }
+
+    private static func title(_ magnification: CGFloat) -> String {
+        "\(Double(magnification).formatted())×"
+    }
+}
+
+struct AnnotationToolbarAutoRedactButton: View {
+    let isRunning: Bool
+    /// Without the label it is as compact as the other toolbar icon buttons, in every language.
+    var showsLabel = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            if showsLabel {
+                labeledFace
+            } else {
+                AnnotationToolbarIconFace(systemName: "wand.and.stars", isEnabled: !isRunning, isGlyphHidden: isRunning)
+                    .overlay { progress }
+            }
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .disabled(isRunning)
+        .accessibilityLabel(Text(showsLabel ? "Auto-Redact" : "Auto-Redact Sensitive Data"))
+        .accessibilityIdentifier("auto-redact-button")
+        .floatingHelp(showsLabel
+            ? "Find and redact emails, phone numbers, card numbers, and keys"
+            : "Auto-Redact Sensitive Data")
+    }
+
+    private var labeledFace: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "wand.and.stars")
+                .font(.system(size: 12, weight: .semibold))
+                .opacity(isRunning ? 0 : 1)
+                .frame(width: 16)
+                .overlay { progress }
+            Text("Auto-Redact")
+                .font(.system(size: 11, weight: .semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+        .background(AnnotationToolbarChrome.buttonBackground(isEnabled: !isRunning))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var progress: some View {
+        if isRunning {
+            ProgressView()
+                .controlSize(.mini)
         }
     }
 }

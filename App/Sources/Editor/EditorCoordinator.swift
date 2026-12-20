@@ -7,6 +7,12 @@ import EffectsKit
 import ExportKit
 import SharedKit
 
+enum SubtitleImportError: LocalizedError {
+    case noCaptions
+
+    var errorDescription: String? { String(localized: "No captions found in this file.") }
+}
+
 @MainActor @Observable
 final class EditorCoordinator {
 
@@ -42,10 +48,12 @@ final class EditorCoordinator {
 
     // MARK: - Undo state
 
-    enum EditTransactionSource {
+    enum EditTransactionSource: Equatable {
         case gesture
         /// Stays open for as long as the colour panel does, so any other edit ends it.
         case colorPanel
+        /// Open while the caption with this id is being typed in.
+        case captionText(UUID)
     }
 
     private(set) var history = ProjectHistory<RecordingProject>()
@@ -97,6 +105,10 @@ final class EditorCoordinator {
     @ObservationIgnored var onRestoreFocus: (() -> Void)?
 
     func closeEditor() {
+        sourcePropertiesTask?.cancel()
+        waveformTask?.cancel()
+        normalizationTask?.cancel()
+        captionGenerationTask?.cancel()
         flushPendingProjectSave()
         onClose?()
     }
@@ -135,10 +147,13 @@ final class EditorCoordinator {
             return player
         }
         self.duration = project.videoDuration
+        if let url = project.cursorTelemetryURL, let data = try? CursorTelemetry.load(from: url) {
+            self.keystrokeTimeline = KeystrokeTimeline(events: data.keystrokes ?? [])
+        }
 
         setupTimeObserver()
         setupEndObserver()
-        Task { [weak self] in await self?.loadSourceProperties(of: asset) }
+        sourcePropertiesTask = Task { [weak self] in await self?.loadSourceProperties(of: asset) }
     }
 
     private func loadSourceProperties(of asset: AVURLAsset) async {
@@ -156,9 +171,11 @@ final class EditorCoordinator {
                     label: title ?? Self.fallbackAudioLabel(index: index, count: tracks.count)
                 ))
             }
+            guard !Task.isCancelled else { return }
             sourceAudioTracks = tracks
             if project.audioTracks.isEmpty { project.audioTracks = mixes }
-            applyAudioMixToPlayer()
+            refreshAudioNormalization()
+            if hasAudio { loadWaveform() }
         }
     }
 
@@ -180,6 +197,9 @@ final class EditorCoordinator {
     }
 
     deinit {
+        sourcePropertiesTask?.cancel()
+        waveformTask?.cancel()
+        normalizationTask?.cancel()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
         }
@@ -256,7 +276,10 @@ final class EditorCoordinator {
             cachedZoomInterpolator = nil
         }
         if previous.zoomSegments != next.zoomSegments { cachedZoomInterpolator = nil }
-        if previous.audioTracks != next.audioTracks { applyAudioMixToPlayer() }
+        if previous.audioTracks != next.audioTracks || previous.normalizeAudio != next.normalizeAudio
+            || (next.normalizeAudio && previous.audibleRanges != next.audibleRanges) {
+            refreshAudioNormalization()
+        }
         scheduleAutoSave()
     }
 
@@ -382,8 +405,73 @@ final class EditorCoordinator {
         }
     }
 
+    func setNormalizeAudio(_ enabled: Bool) {
+        mutateProject { $0.normalizeAudio = enabled }
+    }
+
+    private(set) var waveformData: AudioWaveformData = .empty
+    private(set) var normalizationPlan: AudioNormalizationPlan = .identity
+    private(set) var isAnalyzingNormalization: Bool = false
+    @ObservationIgnored private var sourcePropertiesTask: Task<Void, Never>?
+    @ObservationIgnored private var waveformTask: Task<Void, Never>?
+    @ObservationIgnored private var normalizationTask: Task<Void, Never>?
+
+    /// The waveform as it sounds with the current mix, 0–1.
+    var displayedWaveformAmplitudes: [Float] {
+        waveformData.mixedAmplitudes(
+            audioTracks: project.audioTracks,
+            gain: project.normalizeAudio ? normalizationPlan.linearGain : 1,
+            applyLimiter: project.normalizeAudio
+        )
+    }
+
+    private func loadWaveform() {
+        let url = project.sourceVideoURL
+        waveformTask?.cancel()
+        waveformTask = Task { [weak self] in
+            do {
+                let data = try await AudioWaveformExtractor.extract(from: url, bucketCount: 240)
+                guard !Task.isCancelled else { return }
+                self?.waveformData = data
+            } catch {
+                guard !Task.isCancelled else { return }
+                NSLog("[Capso] Failed to read the waveform: %@", String(describing: error))
+            }
+        }
+    }
+
+    /// Updates the player's mix, and measures the loudness again if it is being normalized.
+    /// Until that is done the previous gain stays.
+    private func refreshAudioNormalization() {
+        normalizationTask?.cancel()
+        normalizationTask = nil
+        isAnalyzingNormalization = project.normalizeAudio
+        if !project.normalizeAudio { normalizationPlan = .identity }
+        applyAudioMixToPlayer()
+        guard project.normalizeAudio else { return }
+
+        let project = project
+        normalizationTask = Task { [weak self] in
+            // Dragging a volume slider or trim handle gets here on every tick.
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            var plan = AudioNormalizationPlan.identity
+            do {
+                plan = try await AudioNormalizer.analyze(
+                    url: project.sourceVideoURL, audioTracks: project.audioTracks, keptRanges: project.audibleRanges
+                )
+            } catch {
+                if !Task.isCancelled { NSLog("[Capso] Failed to measure loudness: %@", String(describing: error)) }
+            }
+            guard !Task.isCancelled, let self else { return }
+            normalizationPlan = plan
+            isAnalyzingNormalization = false
+            applyAudioMixToPlayer()
+        }
+    }
+
     private func applyAudioMixToPlayer() {
-        guard project.hasCustomAudioMix else {
+        guard project.hasCustomAudioMix || project.normalizeAudio else {
             playerItem.audioMix = nil
             return
         }
@@ -391,7 +479,13 @@ final class EditorCoordinator {
         mix.inputParameters = sourceAudioTracks.enumerated().map { index, track in
             let parameters = AVMutableAudioMixInputParameters(track: track)
             let volume = project.audioTracks.first { $0.id == index }?.effectiveVolume ?? 1
-            parameters.setVolume(volume, at: .zero)
+            if !normalizationPlan.isIdentity, volume > 0,
+               let tap = AudioGainTap.makeTap(gain: volume * normalizationPlan.linearGain) {
+                parameters.setVolume(1, at: .zero)
+                parameters.audioTapProcessor = tap
+            } else {
+                parameters.setVolume(volume, at: .zero)
+            }
             return parameters
         }
         playerItem.audioMix = mix
@@ -986,6 +1080,165 @@ final class EditorCoordinator {
         return _cursorOverlayProvider
     }
 
+    // MARK: - Keystrokes
+
+    private(set) var keystrokeTimeline = KeystrokeTimeline(events: [])
+
+    var hasKeystrokes: Bool { !keystrokeTimeline.isEmpty }
+
+    var hasVisibleKeystrokeOverlay: Bool {
+        project.keystrokeOverlay.enabled
+            && keystrokeTimeline.hasVisibleEvents(shortcutsOnly: project.keystrokeOverlay.shortcutsOnly)
+    }
+
+    func setKeystrokeOverlayEnabled(_ enabled: Bool) {
+        mutateProject { $0.keystrokeOverlay.enabled = enabled }
+    }
+
+    func setKeystrokeShortcutsOnly(_ shortcutsOnly: Bool) {
+        mutateProject { $0.keystrokeOverlay.shortcutsOnly = shortcutsOnly }
+    }
+
+    func setKeystrokePosition(_ position: KeystrokeOverlayPosition) {
+        mutateProject { $0.keystrokeOverlay.position = position }
+    }
+
+    func setKeystrokeSize(_ size: KeystrokeOverlaySize) {
+        mutateProject { $0.keystrokeOverlay.size = size }
+    }
+
+    func setKeystrokeAppearance(_ appearance: KeystrokeOverlayAppearance) {
+        mutateProject { $0.keystrokeOverlay.appearance = appearance }
+    }
+
+    // MARK: - Captions
+
+    private(set) var isGeneratingCaptions: Bool = false
+    /// Why the last import, export or recognition didn't work.
+    private(set) var captionStatusMessage: String?
+    @ObservationIgnored private var captionGenerationTask: Task<[CaptionCue], Error>?
+    /// Replaced in tests, as speech recognition needs the user's permission.
+    @ObservationIgnored var captionGenerator: @Sendable (URL, [AudioTrackMix]) async throws -> [CaptionCue] = {
+        try await SpeechCaptionGenerator.generate(from: $0, audioTracks: $1)
+    }
+
+    var captionTimeline: CaptionTimeline { CaptionTimeline(cues: project.captions) }
+
+    var hasVisibleCaptions: Bool { project.captionStyle.enabled && !captionTimeline.isEmpty }
+
+    var canGenerateCaptions: Bool {
+        hasAudio && !project.isAllAudioMuted && !isGeneratingCaptions && !isExporting
+    }
+
+    func setCaptionsEnabled(_ enabled: Bool) {
+        mutateProject { $0.captionStyle.enabled = enabled }
+    }
+
+    func setCaptionPosition(_ position: CaptionPosition) {
+        mutateProject { $0.captionStyle.position = position }
+    }
+
+    func setCaptionSize(_ size: CaptionSize) {
+        mutateProject { $0.captionStyle.size = size }
+    }
+
+    func setCaptionAppearance(_ appearance: CaptionAppearance) {
+        mutateProject { $0.captionStyle.appearance = appearance }
+    }
+
+    /// Replaces all captions with those of a `.srt` or `.vtt` file, unless it has none.
+    /// Returns how many there are.
+    @discardableResult
+    func importSubtitles(from url: URL) throws -> Int {
+        do {
+            let cues = SubtitleFileCodec.parse(try Self.text(of: url))
+            guard !cues.isEmpty else { throw SubtitleImportError.noCaptions }
+            replaceCaptions(with: cues)
+            captionStatusMessage = nil
+            return cues.count
+        } catch {
+            captionStatusMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    /// Older subtitle files aren't always UTF-8.
+    private static func text(of url: URL) throws -> String {
+        let data = try Data(contentsOf: url)
+        if let text = String(data: data, encoding: .utf8) { return text }
+        var text: NSString?
+        NSString.stringEncoding(for: data, encodingOptions: [.allowLossyKey: false], convertedString: &text, usedLossyConversion: nil)
+        guard let text else { throw CocoaError(.fileReadUnknownStringEncoding) }
+        return text as String
+    }
+
+    private func replaceCaptions(with cues: [CaptionCue]) {
+        mutateProject {
+            $0.captions = cues
+            $0.captionStyle.enabled = true
+        }
+    }
+
+    /// The times match the exported video, with its cuts and speed changes.
+    func exportSubtitles(to url: URL, format: SubtitleFormat) throws {
+        do {
+            let cues = SubtitleFileCodec.remapForExport(project.captions, speedMap: project.speedMap)
+            try Data(SubtitleFileCodec.serialize(cues, format: format).utf8).write(to: url, options: .atomic)
+            captionStatusMessage = nil
+        } catch {
+            captionStatusMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    /// Its own undo step, unless a transaction is open for typing in this caption.
+    func updateCaptionText(id: UUID, text: String) {
+        guard let index = project.captions.firstIndex(where: { $0.id == id }) else { return }
+        guard history.hasOpenTransaction, transactionSource == .captionText(id) else {
+            mutateProject { $0.captions[index].text = text }
+            return
+        }
+        var next = project
+        next.captions[index].text = text
+        replaceProject(with: next)
+    }
+
+    func deleteCaption(id: UUID) {
+        mutateProject { $0.captions.removeAll { $0.id == id } }
+    }
+
+    func clearCaptions() {
+        mutateProject { $0.captions = [] }
+    }
+
+    /// Replaces all captions with what is said in the recording.
+    func generateCaptions() async {
+        guard canGenerateCaptions else { return }
+        isGeneratingCaptions = true
+        captionStatusMessage = nil
+        defer {
+            isGeneratingCaptions = false
+            captionGenerationTask = nil
+        }
+
+        let task = Task { [captionGenerator, url = project.sourceVideoURL, tracks = project.audioTracks] in
+            try await captionGenerator(url, tracks)
+        }
+        captionGenerationTask = task
+        do {
+            let cues = try await task.value
+            // An export may have started in the meantime.
+            guard !task.isCancelled, !isExporting else { return }
+            guard !cues.isEmpty else { throw SpeechCaptionError.noSpeech }
+            replaceCaptions(with: cues)
+        } catch {
+            guard !task.isCancelled else { return }
+            NSLog("[Capso] Failed to generate captions: %@", String(describing: error))
+            captionStatusMessage = (error as? SpeechCaptionError)?.errorDescription
+                ?? String(localized: "Couldn't generate captions.")
+        }
+    }
+
     // MARK: - Export
 
     /// Use CompositorExporter when visual effects need to be baked into the export.
@@ -994,6 +1247,8 @@ final class EditorCoordinator {
         project.backgroundStyle.enabled || project.effectSegments.contains { $0.kind != .speed }
             || shouldRenderCursorOverlay
             || project.hasVisibleCameraOverlay
+            || hasVisibleKeystrokeOverlay
+            || hasVisibleCaptions
     }
 
     /// Frame size before the export quality's scaling.
@@ -1085,6 +1340,7 @@ final class EditorCoordinator {
                     quality: quality,
                     codec: codec,
                     audioMix: project.audioTracks,
+                    normalizeAudio: project.normalizeAudio,
                     destination: destination,
                     progress: progress,
                     status: status
@@ -1108,7 +1364,8 @@ final class EditorCoordinator {
                 quality: quality,
                 codec: codec,
                 destination: destination,
-                audioMix: project.audioTracks
+                audioMix: project.audioTracks,
+                normalizeAudio: project.normalizeAudio
             ),
             progress: progress,
             status: status
@@ -1141,11 +1398,16 @@ final class EditorCoordinator {
                 blurEffects: blurEffects,
                 cursorSprites: cursorSprites,
                 cursorOverlayProvider: cursorOverlayProvider,
+                keystrokeTimeline: keystrokeTimeline,
+                keystrokeOverlay: project.keystrokeOverlay,
+                captionTimeline: captionTimeline,
+                captionStyle: project.captionStyle,
                 applyTrimRegions: true,
                 destination: destination,
                 quality: quality,
                 codec: codec,
                 audioMix: project.audioTracks,
+                normalizeAudio: project.normalizeAudio,
                 progress: progress,
                 status: status
             )
@@ -1158,6 +1420,10 @@ final class EditorCoordinator {
                 blurEffects: blurEffects,
                 cursorSprites: cursorSprites,
                 cursorOverlayProvider: cursorOverlayProvider,
+                keystrokeTimeline: keystrokeTimeline,
+                keystrokeOverlay: project.keystrokeOverlay,
+                captionTimeline: captionTimeline,
+                captionStyle: project.captionStyle,
                 applyTrimRegions: true,
                 destination: destination,
                 quality: quality,

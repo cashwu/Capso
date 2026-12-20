@@ -14,6 +14,10 @@ struct AnnotationToolbar: View {
     @Binding var textOutlineEnabled: Bool
     @Binding var textStrokeEnabled: Bool
     @Binding var redactionMode: RedactionMode
+    @Binding var loupeMagnification: CGFloat
+    let showsLoupeMagnification: Bool
+    let isAutoRedacting: Bool
+    let onAutoRedact: () -> Void
     @Binding var showBeautifyPanel: Bool
     /// True when an inline text edit is active (either via the text tool or
     /// by double-clicking an existing TextObject in select mode). When set,
@@ -48,12 +52,12 @@ struct AnnotationToolbar: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             // Only the editing tools scroll. The actions stay pinned so
             // Save/Copy/Close never slide out of reach on a display too
             // narrow for the toolbar's full width (issue #236).
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(spacing: 6) {
                     toolGroup
                     AnnotationToolbarDivider()
                     AnnotationColorControls(
@@ -112,6 +116,7 @@ struct AnnotationToolbar: View {
 
             if currentTool == .pixelate && !isFontSizeMode {
                 AnnotationToolbarRedactionModeControl(selection: $redactionMode)
+                AnnotationToolbarAutoRedactButton(isRunning: isAutoRedacting, showsLabel: false, action: onAutoRedact)
             }
 
             if currentTool == .arrow || currentTool == .line {
@@ -124,7 +129,7 @@ struct AnnotationToolbar: View {
                     selection: $arrowHead,
                     itemWidth: 34,
                     help: "Arrow Style",
-                    itemHelp: { _ in String(localized: "Arrow Style") }
+                    itemHelp: { $0.localizedName }
                 ) { style in
                     ArrowHeadGlyph(style: style)
                 }
@@ -138,7 +143,9 @@ struct AnnotationToolbar: View {
                 )
             }
 
-            if AnnotationToolbarChrome.showsFillToggle(for: currentTool, isFontSizeMode: isFontSizeMode) {
+            if showsLoupeMagnification {
+                AnnotationToolbarLoupeMagnificationControl(selection: $loupeMagnification)
+            } else if AnnotationToolbarChrome.showsFillToggle(for: currentTool, isFontSizeMode: isFontSizeMode) {
                 AnnotationToolbarIconButton(
                     systemName: filled ? "square.fill" : "square",
                     help: "Fill Shape",
@@ -318,6 +325,18 @@ extension AnnotationTool {
         case .counter: return String(localized: "Counter")
         case .highlighter: return String(localized: "Highlighter")
         case .spotlight: return String(localized: "Spotlight")
+        case .loupe: return String(localized: "Magnifier")
+        }
+    }
+}
+
+extension ArrowHeadStyle {
+    var localizedName: String {
+        switch self {
+        case .standard: return String(localized: "Standard Arrow")
+        case .filled: return String(localized: "Filled Arrow")
+        case .double: return String(localized: "Double Arrow")
+        case .tapered: return String(localized: "Tapered Arrow")
         }
     }
 }

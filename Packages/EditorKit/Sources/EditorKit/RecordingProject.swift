@@ -117,6 +117,14 @@ public struct RecordingProject: Codable, Sendable, Equatable {
     public var cameraOverlay: CameraOverlayStyle
     /// Per-track volume and mute. Empty until the source's audio tracks have been read.
     public var audioTracks: [AudioTrackMix] = []
+    /// Evens out the loudness of the mixed audio and keeps its peaks from clipping.
+    public var normalizeAudio: Bool = false
+    /// How recorded keystrokes, if there are any, are drawn over the recording.
+    public var keystrokeOverlay: KeystrokeOverlayStyle = .default
+    /// Timed against the source video, like everything else.
+    public var captions: [CaptionCue] = []
+    /// How captions, if there are any, are drawn over the recording.
+    public var captionStyle: CaptionStyle = .default
     public var createdAt: Date
 
     public init(
@@ -137,6 +145,10 @@ public struct RecordingProject: Codable, Sendable, Equatable {
         motionBlur: MotionBlurLevel = .off,
         cameraOverlay: CameraOverlayStyle = .default,
         audioTracks: [AudioTrackMix] = [],
+        normalizeAudio: Bool = false,
+        keystrokeOverlay: KeystrokeOverlayStyle = .default,
+        captions: [CaptionCue] = [],
+        captionStyle: CaptionStyle = .default,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -156,6 +168,10 @@ public struct RecordingProject: Codable, Sendable, Equatable {
         self.motionBlur = motionBlur
         self.cameraOverlay = cameraOverlay
         self.audioTracks = audioTracks
+        self.normalizeAudio = normalizeAudio
+        self.keystrokeOverlay = keystrokeOverlay
+        self.captions = captions
+        self.captionStyle = captionStyle
         self.createdAt = createdAt
     }
 
@@ -199,6 +215,11 @@ public struct RecordingProject: Codable, Sendable, Equatable {
         audioTracks.contains { !$0.isDefault }
     }
 
+    /// The parts of the source whose audio ends up in the export.
+    public var audibleRanges: [TrimRegion.TimeRange] {
+        speedMap.pieces.filter { !$0.muteAudio }.map { TrimRegion.TimeRange(start: $0.sourceStart, end: $0.sourceEnd) }
+    }
+
     public var isAllAudioMuted: Bool {
         !audioTracks.isEmpty && audioTracks.allSatisfy { $0.effectiveVolume == 0 }
     }
@@ -209,7 +230,7 @@ public struct RecordingProject: Codable, Sendable, Equatable {
         case id, sourceVideoURL, cursorTelemetryURL, cameraVideoURL, showsCursor, cursorScale, videoDuration
         case videoSizeWidth, videoSizeHeight
         case recordingAreaWidth, recordingAreaHeight
-        case trimRegions, zoomSegments, effectSegments, backgroundStyle, cursorSmoothing, hidesIdleCursor, motionBlur, cameraOverlay, audioTracks, createdAt
+        case trimRegions, zoomSegments, effectSegments, backgroundStyle, cursorSmoothing, hidesIdleCursor, motionBlur, cameraOverlay, audioTracks, normalizeAudio, keystrokeOverlay, captions, captionStyle, createdAt
     }
 
     public init(from decoder: any Decoder) throws {
@@ -240,6 +261,10 @@ public struct RecordingProject: Codable, Sendable, Equatable {
         motionBlur = try c.decodeIfPresent(MotionBlurLevel.self, forKey: .motionBlur) ?? .off
         cameraOverlay = try c.decodeIfPresent(CameraOverlayStyle.self, forKey: .cameraOverlay) ?? .default
         audioTracks = try c.decodeIfPresent([AudioTrackMix].self, forKey: .audioTracks) ?? []
+        normalizeAudio = try c.decodeIfPresent(Bool.self, forKey: .normalizeAudio) ?? false
+        keystrokeOverlay = try c.decodeIfPresent(KeystrokeOverlayStyle.self, forKey: .keystrokeOverlay) ?? .default
+        captions = try c.decodeIfPresent([CaptionCue].self, forKey: .captions) ?? []
+        captionStyle = try c.decodeIfPresent(CaptionStyle.self, forKey: .captionStyle) ?? .default
         createdAt = try c.decode(Date.self, forKey: .createdAt)
     }
 
@@ -265,6 +290,10 @@ public struct RecordingProject: Codable, Sendable, Equatable {
         try c.encode(motionBlur, forKey: .motionBlur)
         try c.encode(cameraOverlay, forKey: .cameraOverlay)
         try c.encode(audioTracks, forKey: .audioTracks)
+        try c.encode(normalizeAudio, forKey: .normalizeAudio)
+        try c.encode(keystrokeOverlay, forKey: .keystrokeOverlay)
+        try c.encode(captions, forKey: .captions)
+        try c.encode(captionStyle, forKey: .captionStyle)
         try c.encode(createdAt, forKey: .createdAt)
     }
 

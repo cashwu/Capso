@@ -9,6 +9,7 @@ import SharedKit
 struct AnnotationEditorView: View {
     let initialSourceImage: CGImage
     let document: AnnotationDocument
+    let autoRedactor: AutoRedactor
     let sourceAppName: String?
     let sourceWindowTitle: String?
     let captureDate: Date
@@ -22,6 +23,9 @@ struct AnnotationEditorView: View {
     let onDragStarted: () -> Void
     let onDragEnded: () -> Void
     let onCancel: () -> Void
+    /// Shows only the toolbar, with the Pixelate options, so the window can measure
+    /// the width they need whatever tool it opens with.
+    var measuresRedactionToolbar = false
 
     /// The working image shown in the canvas. Starts equal to
     /// `initialSourceImage` and is swapped if a crop commit includes a
@@ -31,6 +35,7 @@ struct AnnotationEditorView: View {
     init(
         sourceImage: CGImage,
         document: AnnotationDocument,
+        autoRedactor: AutoRedactor,
         sourceAppName: String?,
         sourceWindowTitle: String?,
         captureDate: Date,
@@ -47,6 +52,7 @@ struct AnnotationEditorView: View {
     ) {
         self.initialSourceImage = sourceImage
         self.document = document
+        self.autoRedactor = autoRedactor
         self.sourceAppName = sourceAppName
         self.sourceWindowTitle = sourceWindowTitle
         self.captureDate = captureDate
@@ -76,6 +82,7 @@ struct AnnotationEditorView: View {
     @AppStorage("annotationCounterSize") private var savedCounterSize: Double = 20
     @AppStorage("annotationHighlighterWidth") private var savedHighlighterWidth: Double = 20
     @AppStorage("annotationRedactionMode") private var redactionMode: RedactionMode = .pixelate
+    @AppStorage(AnnotationToolbarLoupeMagnificationControl.storageKey) private var savedLoupeMagnification = Double(LoupeObject.defaultMagnification)
     @AppStorage("annotationStrokePattern") private var savedStrokePattern: StrokePattern = .solid
     @AppStorage("annotationArrowHead") private var arrowHead: ArrowHeadStyle = .standard
     @AppStorage("annotationTextFillEnabled") private var textFillEnabled: Bool = false
@@ -286,7 +293,9 @@ struct AnnotationEditorView: View {
 
     var body: some View {
         Group {
-            if isCropMode {
+            if measuresRedactionToolbar {
+                toolbar(currentTool: .constant(.pixelate), redactionMode: .constant(.pixelate))
+            } else if isCropMode {
                 cropEditor
             } else {
                 editorContent
@@ -355,7 +364,7 @@ struct AnnotationEditorView: View {
 
     private var editorContent: some View {
         VStack(spacing: 0) {
-            toolbar
+            toolbar(currentTool: $currentTool, redactionMode: $redactionMode)
                 .background(Self.canvasBackground)
 
             if showBeautifyPanel {
@@ -370,9 +379,12 @@ struct AnnotationEditorView: View {
         .annotationToolShortcuts(currentTool: $currentTool, isEnabled: !isEditingText)
     }
 
-    private var toolbar: some View {
+    private func toolbar(
+        currentTool: Binding<AnnotationTool>,
+        redactionMode: Binding<RedactionMode>
+    ) -> some View {
         AnnotationToolbar(
-            currentTool: $currentTool,
+            currentTool: currentTool,
             currentColor: $currentColor,
             lineWidth: $lineWidth,
             strokePattern: $strokePattern,
@@ -381,7 +393,13 @@ struct AnnotationEditorView: View {
             textFillEnabled: $textFillEnabled,
             textOutlineEnabled: $textOutlineEnabled,
             textStrokeEnabled: $textStrokeEnabled,
-            redactionMode: $redactionMode,
+            redactionMode: redactionMode,
+            loupeMagnification: loupeMagnification,
+            showsLoupeMagnification: AnnotationToolbarChrome.showsLoupeMagnification(
+                for: currentTool.wrappedValue, selectedObject: document.selectedObject
+            ),
+            isAutoRedacting: autoRedactor.isRunning,
+            onAutoRedact: autoRedact,
             showBeautifyPanel: $showBeautifyPanel,
             isEditingText: isEditingText,
             canUndo: document.canUndo,
@@ -399,7 +417,11 @@ struct AnnotationEditorView: View {
             onDragEnded: onDragEnded,
             isDragDisabled: isEditingText,
             onCancel: onCancel,
-            onCrop: { isCropMode = true },
+            onCrop: {
+                // A crop can rotate or flip the image, which must not happen under new objects.
+                autoRedactor.cancel()
+                isCropMode = true
+            },
             presets: presets,
             onApplyPreset: applyPreset,
             onSavePreset: saveCurrentStyleAsPreset,
@@ -453,6 +475,7 @@ struct AnnotationEditorView: View {
             currentTool: currentTool,
             currentStyle: currentStyle,
             redactionMode: redactionMode,
+            loupeMagnification: CGFloat(savedLoupeMagnification),
             textFontSize: effectiveTextFontSize,
             textFillColor: textFillColor,
             textOutlineColor: textOutlineColor,
@@ -622,6 +645,16 @@ struct AnnotationEditorView: View {
         invalidateDragCache()
     }
 
+    private func autoRedact() {
+        autoRedactor.run(
+            image: { sourceImage },
+            document: document,
+            mode: redactionMode,
+            style: currentStyle,
+            onAdded: handleDocumentChanged
+        )
+    }
+
     private func switchToSelectTool() {
         document.clearSelection()
         currentTool = .select
@@ -680,6 +713,19 @@ struct AnnotationEditorView: View {
 
     private func zoomOut() {
         zoomScale = CanvasZoom.clampScale(zoomScale / 1.25, min: 0.1, max: 4.0)
+    }
+
+    /// Shows the selected loupe's own magnification; choosing one also sets it for new loupes.
+    private var loupeMagnification: Binding<CGFloat> {
+        Binding(
+            get: { (document.selectedObject as? LoupeObject)?.magnification ?? CGFloat(savedLoupeMagnification) },
+            set: { newValue in
+                savedLoupeMagnification = Double(newValue)
+                guard let loupe = document.selectedObject as? LoupeObject else { return }
+                loupe.magnification = newValue
+                handleDocumentChanged()
+            }
+        )
     }
 
     /// Update the selected object's style when color/lineWidth/filled changes

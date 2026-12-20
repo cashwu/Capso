@@ -43,6 +43,12 @@ final class MetalPreviewRenderer: NSObject {
     private var motionBlur: MotionBlurLevel = .off
     private var sourceFPS: Double = 30
     private var cameraOverlay = CameraOverlayStyle.default
+    private var keystrokeTimeline = KeystrokeTimeline(events: [])
+    private var keystrokeOverlay = KeystrokeOverlayStyle.default
+    private var lastKeystrokeDisplay: ActiveKeystrokeDisplay?
+    private var captionTimeline = CaptionTimeline(cues: [])
+    private var captionStyle = CaptionStyle.default
+    private var lastCaptionText: String?
     /// The newest camera frame, kept for when the camera is paused or has ended.
     private var lastCameraFrame: CIImage?
 
@@ -140,6 +146,20 @@ final class MetalPreviewRenderer: NSObject {
         needsRecomposite = true
     }
 
+    func updateKeystrokes(timeline: KeystrokeTimeline, style: KeystrokeOverlayStyle) {
+        guard timeline != keystrokeTimeline || style != keystrokeOverlay else { return }
+        keystrokeTimeline = timeline
+        keystrokeOverlay = style
+        needsRecomposite = true
+    }
+
+    func updateCaptions(timeline: CaptionTimeline, style: CaptionStyle) {
+        guard timeline != captionTimeline || style != captionStyle else { return }
+        captionTimeline = timeline
+        captionStyle = style
+        needsRecomposite = true
+    }
+
     // MARK: - Frame rendering
 
     /// Click squeeze and idle fade are baked into the image; `nil` when the cursor is hidden.
@@ -179,6 +199,20 @@ final class MetalPreviewRenderer: NSObject {
         pullCameraFrame()
         let currentTime = player.currentTime()
         var rawFrame: CIImage?
+
+        // Keystrokes and captions also come and go while the recording has no new frames.
+        let keystrokeDisplay = keystrokeOverlay.enabled
+            ? keystrokeTimeline.activeDisplay(at: currentTime.seconds, shortcutsOnly: keystrokeOverlay.shortcutsOnly)
+            : nil
+        if keystrokeDisplay != lastKeystrokeDisplay {
+            lastKeystrokeDisplay = keystrokeDisplay
+            needsRecomposite = true
+        }
+        let captionText = captionStyle.enabled ? captionTimeline.activeCue(at: currentTime.seconds)?.text : nil
+        if captionText != lastCaptionText {
+            lastCaptionText = captionText
+            needsRecomposite = true
+        }
 
         if videoOutput.hasNewPixelBuffer(forItemTime: currentTime),
            let pixelBuffer = videoOutput.copyPixelBuffer(forItemTime: currentTime, itemTimeForDisplay: nil) {
@@ -237,7 +271,11 @@ final class MetalPreviewRenderer: NSObject {
                     time: time,
                     motionBlur: blurParams,
                     cameraFrame: lastCameraFrame,
-                    cameraOverlay: cameraOverlay
+                    cameraOverlay: cameraOverlay,
+                    keystrokeDisplay: keystrokeDisplay,
+                    keystrokeStyle: keystrokeOverlay,
+                    captionText: captionText,
+                    captionStyle: captionStyle
                 )
             } else {
                 frameImage = raw
