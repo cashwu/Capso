@@ -16,8 +16,8 @@
 | 模型快取 | 編譯結果的存放處，依 bundle id 與 macOS build 區分 | `~/Library/Caches/<bundle id>/com.apple.e5rt.e5bundlecache` | 系統另有一份共用快取，只刪這裡時重新編譯約 3 秒 |
 | 預熱 | 啟動時先用到 QR 碼偵測與每個模型組，讓編譯在背景完成 | `TextRecognizer.prewarm()` | |
 | helper | `OCRProcessFallback` 在 Vision 失敗後啟動的另一個 Capso 程序 | `--capso-ocr-helper` | 不用於預熱 |
-| 進度提示 | 辨識超過 0.5 秒時顯示的 toast | `ToastWindow.showProgress`（建立視窗）、`OCRRequestRunner`（決定何時顯示） | 尚未實作。文字為「正在辨識文字…」 |
-| 只採用最新一次 | 新的擷取開始後，丟棄前一次的結果 | `OCRRequestRunner.run` | 尚未實作 |
+| 進度提示 | 辨識超過 0.5 秒時顯示的 toast | `ToastWindow.showProgress`（建立視窗）、`OCRRequestRunner`（決定何時顯示） | 文字為「正在辨識文字…」 |
+| 只採用最新一次 | 新的擷取開始後，丟棄前一次的結果 | `OCRRequestRunner.run` | |
 | 項目卡片 | 歷史視窗中代表一張截圖、一段錄影或一頁 PDF 的卡片 | `HistoryItemView` | 和「截圖卡片」（Quick Access）不同 |
 | PDF 集合卡片 | 歷史視窗中代表一個 PDF 集合的卡片 | `HistoryCollectionCard` | 打開後的每一頁是項目卡片 |
 | 資訊列 | 卡片圖片下方顯示名稱、時間與尺寸（或頁數）的區域 | `HistoryCardFooter` 的 `info` | 尚未實作（型別名稱） |

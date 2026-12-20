@@ -16,6 +16,10 @@ final class OCRCoordinator {
     private var onboardingWindow: OCROnboardingWindow?
     private var ocrOverlayWindow: OCROverlayWindow?
     private var toastWindow: ToastWindow?
+    @ObservationIgnored private lazy var runner = OCRRequestRunner(
+        showProgress: { [weak self] screen in self?.showProgressToast(screen: screen) },
+        hideProgress: { [weak self] in self?.hideProgressToast() }
+    )
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -64,29 +68,26 @@ final class OCRCoordinator {
     }
 
     private func performInstantOCR(rect: CGRect, screen: NSScreen) {
-        Task {
-            do {
-                let screenFrame = screen.frame
-                // rect is already in view-local coords (0..screenWidth, 0..screenHeight, bottom-left origin)
-                // Only flip Y for ScreenCaptureKit (top-left origin)
-                let screenRect = CGRect(
-                    x: rect.origin.x,
-                    y: screenFrame.height - rect.origin.y - rect.height,
-                    width: rect.width,
-                    height: rect.height
-                )
-                let displayID = screen.displayID
+        let screenFrame = screen.frame
+        // rect is already in view-local coords (0..screenWidth, 0..screenHeight, bottom-left origin)
+        // Only flip Y for ScreenCaptureKit (top-left origin)
+        let screenRect = CGRect(
+            x: rect.origin.x,
+            y: screenFrame.height - rect.origin.y - rect.height,
+            width: rect.width,
+            height: rect.height
+        )
+        let displayID = screen.displayID
 
-                let result = try await ScreenCaptureManager.captureArea(
-                    rect: screenRect,
-                    displayID: displayID
-                )
-
-
-                let regions = try await OCRContent.recognize(image: result.image, detectURLs: false)
+        runner.run(on: screen, capture: {
+            try await ScreenCaptureManager.captureArea(rect: screenRect, displayID: displayID).image
+        }, recognize: { image in
+            try await OCRContent.recognize(image: image, detectURLs: false)
+        }, completion: { [self] result in
+            switch result {
+            case .success(let regions):
                 let separator = settings.ocrKeepLineBreaks ? "\n" : " "
                 let text = OCRContent.joinedText(regions, separator: separator)
-
 
                 if text.isEmpty {
                     showToast("No text detected", icon: "info.circle.fill", iconColor: .systemYellow, screen: screen)
@@ -99,11 +100,11 @@ final class OCRCoordinator {
                         : "Copied \(text.count) characters"
                     showToast(message, screen: screen)
                 }
-            } catch {
+            case .failure(let error):
                 logger.error("Instant OCR failed: \(error.localizedDescription, privacy: .public)")
                 showToast("OCR: \(error.localizedDescription)", icon: "xmark.circle.fill", iconColor: .systemRed, screen: screen)
             }
-        }
+        })
     }
 
     // MARK: - Visual OCR
@@ -123,24 +124,23 @@ final class OCRCoordinator {
     }
 
     private func beginVisualOCR(image: CGImage, anchorScreen: NSScreen?) {
-        Task {
-            do {
-                let regions = try await OCRContent.recognize(
-                    image: image,
-                    detectURLs: settings.ocrDetectLinks
-                )
-
+        let detectLinks = settings.ocrDetectLinks
+        runner.run(on: anchorScreen, capture: { image }, recognize: { image in
+            try await OCRContent.recognize(image: image, detectURLs: detectLinks)
+        }, completion: { [self] result in
+            switch result {
+            case .success(let regions):
                 if regions.isEmpty {
                     showToast("No text detected", icon: "info.circle.fill", iconColor: .systemYellow)
                     return
                 }
 
                 showOCROverlay(image: image, regions: regions, anchorScreen: anchorScreen)
-            } catch {
+            case .failure(let error):
                 logger.error("Visual OCR failed: \(error.localizedDescription, privacy: .public)")
                 showToast("OCR: \(error.localizedDescription)", icon: "xmark.circle.fill", iconColor: .systemRed)
             }
-        }
+        })
     }
 
     private func showOCROverlay(image: CGImage, regions: [TextRegion], anchorScreen: NSScreen?) {
@@ -183,5 +183,15 @@ final class OCRCoordinator {
         toastWindow?.orderOut(nil)
         toastWindow = ToastWindow(message: message, icon: icon, iconColor: iconColor, screen: screen)
         toastWindow?.show()
+    }
+
+    private func showProgressToast(screen: NSScreen?) {
+        toastWindow?.orderOut(nil)
+        toastWindow = ToastWindow.showProgress(message: String(localized: "Recognizing text…"), screen: screen)
+    }
+
+    private func hideProgressToast() {
+        toastWindow?.orderOut(nil)
+        toastWindow = nil
     }
 }

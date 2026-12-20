@@ -5,7 +5,20 @@ import SwiftUI
 /// A reusable Liquid Glass toast notification that slides up from bottom-center.
 @MainActor
 final class ToastWindow: NSPanel {
+    let message: String
     private var dismissTimer: Timer?
+
+    /// Shows a message that stays until the caller orders it out. It never
+    /// appears in screenshots or recordings, lets clicks through, and
+    /// disappears without an animation.
+    static func showProgress(message: String, screen: NSScreen?) -> ToastWindow {
+        let toast = ToastWindow(message: message, icon: "ellipsis.circle.fill", iconColor: .systemBlue, screen: screen)
+        toast.sharingType = .none
+        toast.ignoresMouseEvents = true
+        toast.animationBehavior = .none
+        toast.show(autoDismissAfter: nil)
+        return toast
+    }
 
     init(message: String, icon: String = "checkmark.circle.fill", iconColor: NSColor = .systemGreen, screen: NSScreen? = nil) {
         // The hosting view sizes the panel to its content, so center on that size.
@@ -17,6 +30,7 @@ final class ToastWindow: NSPanel {
         let screenFrame = targetScreen.visibleFrame
         let x = screenFrame.midX - windowWidth / 2
         let y = screenFrame.minY + 50
+        self.message = message
 
         super.init(
             contentRect: NSRect(x: x, y: y, width: windowWidth, height: windowHeight),
@@ -29,14 +43,15 @@ final class ToastWindow: NSPanel {
         self.isOpaque = false
         self.backgroundColor = .clear
         self.hasShadow = false
-        self.collectionBehavior = [.canJoinAllSpaces, .transient]
+        self.collectionBehavior = [.canJoinAllSpaces, .transient, .fullScreenAuxiliary]
         self.isMovableByWindowBackground = false
         self.animationBehavior = .utilityWindow
 
         self.contentView = hostingView
     }
 
-    func show(autoDismissAfter: TimeInterval = 1.5) {
+    /// - Parameter autoDismissAfter: Seconds until the toast closes itself, or nil to keep it.
+    func show(autoDismissAfter: TimeInterval? = 1.5) {
         let finalFrame = frame
         var startFrame = finalFrame
         startFrame.origin.y -= 20
@@ -52,6 +67,7 @@ final class ToastWindow: NSPanel {
             self.animator().alphaValue = 1
         }
 
+        guard let autoDismissAfter else { return }
         dismissTimer = Timer.scheduledTimer(withTimeInterval: autoDismissAfter, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 self?.dismiss()

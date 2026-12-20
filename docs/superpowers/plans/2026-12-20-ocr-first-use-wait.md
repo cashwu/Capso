@@ -27,12 +27,12 @@
   - 驗收：R1、R2、E1、E2、E3
   - 驗證層級：`OCRKit` 測試新增案例。正向：E1，使用真實 Vision。負向：E3，注入錯誤。E2 以 repo 外的執行檔量測。`AppDelegate` 的接線由 T4 的 E9、E10 驗證，因為測試 host 不會執行到
 
-- [ ] **T3** 進度提示與只採用最新一次
-  - 狀態：受 T1 阻擋；必要
+- [x] **T3** 進度提示與只採用最新一次
+  - 狀態：已完成；必要
   - 範圍：
-    - [ ] 新增 `App/Sources/OCR/OCRRequestRunner.swift`
-    - [ ] `ToastWindow` 新增 `showProgress`，並能顯示在全螢幕 app 上
-    - [ ] `performInstantOCR`、`beginVisualOCR` 共用一個 runner，進度文字沿用 `Recognizing text…`
+    - [x] 新增 `App/Sources/OCR/OCRRequestRunner.swift`
+    - [x] `ToastWindow` 新增 `showProgress`，並能顯示在全螢幕 app 上
+    - [x] `performInstantOCR`、`beginVisualOCR` 共用一個 runner，進度文字沿用 `Recognizing text…`
   - 不含：其他 toast 的文字與時間、逾時、翻譯流程
   - 介面變更：設計第 4 節的 `OCRRequestRunner`、`ToastWindow`、`OCRCoordinator`
   - 依賴：T1
@@ -40,7 +40,7 @@
   - 驗證層級：`CapsoTests` 新增案例。E4–E7 用可控制完成時間的替身，不依賴真實辨識速度。真實 Vision 的正向與負向是 E12，只驗結果，不驗時間，並以 `ToastWindow.message` 分辨進度提示與結果；測試結束前等所有辨識完成。框選到剪貼簿需要螢幕錄製授權，沒有自動化測試層，由 T4 驗證
 
 - [ ] **T4** 安裝到本機並實機驗收
-  - 狀態：受 T2、T3 阻擋；必要
+  - 狀態：待實作；必要
   - 範圍：
     - [ ] Claude 建置並簽章
     - [ ] 使用者在設定關閉「自動檢查更新項目」與「自動安裝更新項目」，否則官方版會蓋掉自建版，然後結束 Capso
