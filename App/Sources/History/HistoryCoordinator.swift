@@ -46,7 +46,7 @@ final class HistoryCoordinator {
     /// Test seam. Production presents the panel on a later run-loop turn;
     /// tests record the request instead of calling `runModal`.
     @ObservationIgnored
-    var savePanelPresentation = SavePanelPresentation.live
+    var savePanelPresentation = SavePanelPresentation.historySheet
     /// Opens a recording from history in the video editor.
     var onEditRecording: ((HistoryRecordingSource) -> Void)?
 

@@ -147,8 +147,40 @@ private final class HistoryNSWindow: NSWindow, QLPreviewPanelDataSource, @precon
     /// Control-Tab and Option-Tab move them too. SwiftUI moves them itself, so the key is dropped
     /// before it gets there. This window has no text field; renaming happens in a sheet, which is a
     /// window of its own.
+    ///
+    /// Space always previews, whichever view has the keys. Coming back from another app can put them
+    /// on the Export button at the top, which Space would press.
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, event.keyCode == 48 { return }
+        if event.type == .keyDown, event.keyCode == 49,
+           event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+           let space = quickLook.space {
+            // Holding Space would open and close the preview over and over.
+            if !event.isARepeat { space() }
+            return
+        }
         super.sendEvent(event)
     }
+}
+
+extension SavePanelPresentation {
+    /// A sheet on the history window. `runModal` holds all of Capso until the panel closes, even
+    /// when the panel is behind other apps, so area and window capture stop responding meanwhile.
+    /// Without a visible history window, it runs the panel modally as before. The window's sheet
+    /// blocks a second request from it, so only the wait before the sheet shows is guarded.
+    static let historySheet: SavePanelPresentation = {
+        var presentation = SavePanelPresentation.live
+        presentation.begin = { panel, completion in
+            guard let window = NSApp.windows.first(where: { $0 is HistoryNSWindow && $0.isVisible }) else {
+                completion(run(panel))
+                return
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            panel.beginSheetModal(for: window) { response in
+                MainActor.assumeIsolated { completion(response == .OK ? panel.url : nil) }
+            }
+        }
+        return presentation
+    }()
 }

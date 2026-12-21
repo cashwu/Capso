@@ -426,6 +426,67 @@ final class HistoryQuickLookTests: XCTestCase {
         XCTAssertEqual(coordinator.activeCollectionID, collection)
     }
 
+    /// However the keys get to a button (coming back from another app can put them on Export at the
+    /// top), Space previews rather than pressing it.
+    func testSpacePreviewsWhenAButtonHasTheKeys() async throws {  // space-saves E6, R4
+        var savePanels: [String] = []
+        coordinator.savePanelPresentation = SavePanelPresentation(
+            schedule: { $0() }, chooseURL: { savePanels.append($0.nameFieldStringValue); return nil }
+        )
+        try await showKeyWindow()
+        try await move(to: 3)
+        let grid = window.firstResponder
+        window.selectNextKeyView(nil)
+        try await settle()
+        XCTAssertFalse(window.firstResponder === grid, "the keys should be on a button now")
+        press(.space)
+        try await waitForPreview(of: 3)
+        XCTAssertEqual(savePanels, [])
+    }
+    /// Space previews even when no view has the keys, which the keys of a collection can't be moved off
+    /// to a button by the key view loop.
+    func testSpacePreviewsWhenNoViewOfACollectionHasTheKeys() async throws {  // space-saves E6, R4
+        let collection = try addCollection(pages: 2)
+        let pages = try store.fetchCollectionEntries(collectionID: collection)
+        try await showKeyWindow()
+        coordinator.openCollection(collection)
+        try await settle()
+        try clickCard(1)
+        try await settle()
+        window.makeFirstResponder(nil)
+        try await settle()
+        press(.space)
+
+        try await wait { self.previewedURL == self.originalURL(of: pages[0]) }
+        XCTAssertEqual(coordinator.activeCollectionID, collection)
+    }
+
+    /// The save panel is a sheet on the history window rather than an app-modal panel, so capture
+    /// keeps working while it is open.
+    func testTheSavePanelIsASheetOnTheHistoryWindow() async throws {  // space-saves E7, R5
+        // Without this the panel would run modally, and the test would hang until it closed.
+        guard coordinator.savePanelPresentation.begin != nil else {
+            return XCTFail("The history window's save panel runs modally")
+        }
+        try await showWindow()
+        coordinator.exportAsPDF(coordinator.entries)
+
+        // A failure below must not leave the sheet, and with it a pending request, to later tests.
+        defer { window.attachedSheet.map { window.endSheet($0, returnCode: .cancel) } }
+        try await wait { self.window.attachedSheet is NSSavePanel }
+        XCTAssertNil(NSApp.modalWindow, "Capso must not be modal while the panel is open")
+
+        // Capso keeps working, so a Save As elsewhere (the Quick Access card, for one) still gets its panel.
+        var otherPanels = 0
+        SavePanelPresentation(schedule: { $0() }, chooseURL: { _ in otherPanels += 1; return nil })
+            .present(NSSavePanel()) { _ in }
+        XCTAssertEqual(otherPanels, 1)
+
+        let sheet = try XCTUnwrap(window.attachedSheet)
+        window.endSheet(sheet, returnCode: .cancel)
+        try await wait { !SavePanelPresentation.isPresenting }
+    }
+
     func testTheGridHasTheKeysWhenACollectionOpens() async throws {  // space-saves E5, R3
         let collection = try addCollection(pages: 2)
         let pages = try store.fetchCollectionEntries(collectionID: collection)

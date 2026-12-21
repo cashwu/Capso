@@ -21,6 +21,8 @@ import AppKit
 struct SavePanelPresentation {
     var schedule: (@escaping @MainActor () -> Void) -> Void
     var chooseURL: (NSSavePanel) -> URL?
+    /// Shows the panel without waiting for it, then completes. Used instead of `chooseURL` when set.
+    var begin: ((NSSavePanel, @escaping @MainActor (URL?) -> Void) -> Void)? = nil
 
     static let live = SavePanelPresentation(
         schedule: { scheduleAfterCurrentEvent($0) },
@@ -39,7 +41,15 @@ struct SavePanelPresentation {
         guard !Self.isPresenting else { return }
         Self.isPresenting = true
         let chooseURL = chooseURL
+        let begin = begin
         schedule {
+            if let begin {
+                // Only the wait for `schedule` needs guarding: the rest of Capso stays usable
+                // while a panel that `begin` shows is open, and may ask for panels of its own.
+                Self.isPresenting = false
+                begin(panel, completion)
+                return
+            }
             let url = chooseURL(panel)
             Self.isPresenting = false
             completion(url)

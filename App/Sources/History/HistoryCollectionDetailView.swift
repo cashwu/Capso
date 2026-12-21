@@ -102,10 +102,6 @@ struct HistoryCollectionDetailView: View {
                         if let anchorID { proxy.scrollTo(anchorID) }
                         return .handled
                     }
-                    .onKeyPress(.space) {
-                        quickLook.toggle(previewID.flatMap(previewURL))
-                        return .handled
-                    }
                     .onKeyPress(.escape) {
                         if !quickLook.close() { coordinator.closeCollection() }
                         return .handled

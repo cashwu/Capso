@@ -12,6 +12,9 @@ final class HistoryQuickLook {
     /// The file in the preview.
     private(set) var url: URL?
 
+    /// What Space previews: the grid on screen, the main one or a collection's, sets it.
+    var space: (@MainActor () -> Void)?
+
     init(panel: HistoryQuickLookPanel) {
         self.panel = panel
     }
@@ -99,10 +102,19 @@ private struct FollowSelection: ViewModifier {
         // Followed on every update rather than with `onChange`: SwiftUI sometimes skips `onChange`
         // when a key press updates the view more than once, and then never sees the change again.
         // The item is read when the queued update runs, because an update can carry an older one.
+        // Set on every update: only the grid on screen updates, so it is the last to set it.
+        setSpace()
         if quickLook.isOpen {
             // After the update, which must not change the panel. `update` ignores the file already shown.
             DispatchQueue.main.async { quickLook.update(previewID().flatMap(url)) }
         }
-        return content.onDisappear { quickLook.update(nil) }
+        return content
+            .onAppear { setSpace() }
+            .onDisappear { quickLook.update(nil) }
+    }
+
+    private func setSpace() {
+        // Weak, since `quickLook` keeps the closure.
+        quickLook.space = { [weak quickLook, previewID, url] in quickLook?.toggle(previewID().flatMap(url)) }
     }
 }
