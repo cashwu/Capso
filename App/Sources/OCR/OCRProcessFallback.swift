@@ -14,6 +14,7 @@ import UniformTypeIdentifiers
 /// rather than Capso's normal OCR path.
 enum OCRProcessFallback {
     private static let helperArgument = "--capso-ocr-helper"
+    private static let automaticLanguagesArgument = "auto"
     private static let router = OCRFallbackRouter()
 
     static func recognize(
@@ -44,7 +45,6 @@ enum OCRProcessFallback {
         router: OCRFallbackRouter = OCRFallbackRouter()
     ) async throws -> [TextRegion] {
         try await router.recognize(
-            automaticLanguages: languages == nil,
             primary: { try await run(image, languages, level, detectURLs) },
             fallback: {
                 try await Task.detached(priority: .userInitiated) {
@@ -54,20 +54,57 @@ enum OCRProcessFallback {
         )
     }
 
+    /// One helper invocation, as passed on the command line.
+    struct HelperRequest: Equatable {
+        let inputURL: URL
+        let outputURL: URL
+        let languages: [String]?
+        let level: RecognitionLevel
+        let detectURLs: Bool
+    }
+
+    /// Arguments after the executable path. Languages travel as one
+    /// comma-separated value, or `auto` for automatic detection.
+    static func helperArguments(for request: HelperRequest) -> [String] {
+        [
+            helperArgument,
+            request.inputURL.absoluteString,
+            request.outputURL.absoluteString,
+            request.level == .fast ? "fast" : "accurate",
+            request.detectURLs ? "1" : "0",
+            request.languages.map { $0.joined(separator: ",") } ?? automaticLanguagesArgument
+        ]
+    }
+
+    /// Parses a full command line, executable path first.
+    static func helperRequest(from arguments: [String]) -> HelperRequest? {
+        guard arguments.count == 7, arguments[1] == helperArgument,
+              let inputURL = URL(string: arguments[2]),
+              let outputURL = URL(string: arguments[3]),
+              let level = recognitionLevel(for: arguments[4]) else {
+            return nil
+        }
+        let languages = arguments[6] == automaticLanguagesArgument
+            ? nil
+            : arguments[6].split(separator: ",").map(String.init)
+        return HelperRequest(
+            inputURL: inputURL,
+            outputURL: outputURL,
+            languages: languages,
+            level: level,
+            detectURLs: arguments[5] == "1"
+        )
+    }
+
     /// Runs before normal Capso startup when this executable was launched by
     /// `recognizeInFreshProcess`. It intentionally performs only one direct
     /// Vision request, then exits without creating windows or registering
     /// shortcuts.
     static func runHelperIfRequested() -> Bool {
-        let arguments = CommandLine.arguments
-        guard arguments.count == 6, arguments[1] == helperArgument,
-              let inputURL = URL(string: arguments[2]),
-              let outputURL = URL(string: arguments[3]),
-              let level = recognitionLevel(for: arguments[4]) else {
+        guard let request = helperRequest(from: CommandLine.arguments) else {
             return false
         }
 
-        let detectURLs = arguments[5] == "1"
         let semaphore = DispatchSemaphore(value: 0)
         let exitCode = ExitCodeBox()
 
@@ -75,13 +112,13 @@ enum OCRProcessFallback {
             defer { semaphore.signal() }
             do {
                 let regions = try await recognizeImageFile(
-                    at: inputURL,
-                    languages: nil,
-                    level: level,
-                    detectURLs: detectURLs
+                    at: request.inputURL,
+                    languages: request.languages,
+                    level: request.level,
+                    detectURLs: request.detectURLs
                 )
                 let data = try JSONEncoder().encode(regions.map(EncodedRegion.init))
-                try data.write(to: outputURL, options: .atomic)
+                try data.write(to: request.outputURL, options: .atomic)
                 exitCode.value = 0
             } catch {
                 fputs("Capso OCR helper failed: \(error.localizedDescription)\n", stderr)
@@ -97,10 +134,6 @@ enum OCRProcessFallback {
         level: RecognitionLevel,
         detectURLs: Bool
     ) throws -> [TextRegion] {
-        // The helper intentionally mirrors automatic language detection. The
-        // current app callers do not supply an explicit language list; fail
-        // closed rather than silently producing a different recognition mode.
-        guard languages == nil else { throw OCRProcessFallbackError.explicitLanguagesUnsupported }
         guard let executableURL = Bundle.main.executableURL else {
             throw OCRProcessFallbackError.executableNotFound
         }
@@ -116,13 +149,13 @@ enum OCRProcessFallback {
 
         let process = Process()
         process.executableURL = executableURL
-        process.arguments = [
-            helperArgument,
-            inputURL.absoluteString,
-            outputURL.absoluteString,
-            level == .fast ? "fast" : "accurate",
-            detectURLs ? "1" : "0"
-        ]
+        process.arguments = helperArguments(for: HelperRequest(
+            inputURL: inputURL,
+            outputURL: outputURL,
+            languages: languages,
+            level: level,
+            detectURLs: detectURLs
+        ))
         try process.run()
         process.waitUntilExit()
 
@@ -213,7 +246,6 @@ private extension TextRegion {
 
 private enum OCRProcessFallbackError: LocalizedError {
     case executableNotFound
-    case explicitLanguagesUnsupported
     case invalidInputImage
     case cannotEncodeImage
     case helperFailed(Int32)
@@ -221,7 +253,6 @@ private enum OCRProcessFallbackError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .executableNotFound: "Could not find Capso's executable."
-        case .explicitLanguagesUnsupported: "OCR fallback does not support explicit languages."
         case .invalidInputImage: "Could not read the temporary OCR image."
         case .cannotEncodeImage: "Could not prepare the image for OCR retry."
         case .helperFailed(let status): "OCR retry process exited with status \(status)."
@@ -248,17 +279,15 @@ private final class ExitCodeBox: @unchecked Sendable {
 }
 
 /// Remembers a confirmed process-local Vision failure for this app lifetime.
-/// Explicit language requests still try Vision because the helper cannot honor them.
 actor OCRFallbackRouter {
     private var prefersFreshProcess = false
 
     func recognize(
-        automaticLanguages: Bool,
         primary: @Sendable () async throws -> [TextRegion],
         fallback: @Sendable () async throws -> [TextRegion]
     ) async throws -> [TextRegion] {
         try Task.checkCancellation()
-        if prefersFreshProcess && automaticLanguages {
+        if prefersFreshProcess {
             let regions = try await fallback()
             try Task.checkCancellation()
             return regions
@@ -273,9 +302,7 @@ actor OCRFallbackRouter {
             }
             let regions = try await fallback()
             try Task.checkCancellation()
-            if automaticLanguages {
-                prefersFreshProcess = true
-            }
+            prefersFreshProcess = true
             return regions
         }
     }

@@ -1,6 +1,6 @@
 // App/Sources/Preferences/Tabs/OCRSettingsView.swift
 import SwiftUI
-import Vision
+import OCRKit
 import SharedKit
 import TranslationKit
 
@@ -28,6 +28,15 @@ struct TextAndTranslationSettingsView: View {
                         Toggle("", isOn: $viewModel.ocrDetectLinks)
                             .toggleStyle(.switch)
                             .controlSize(.small)
+                    }
+                    SettingRow(label: "Primary Language", sublabel: "Auto-detect if unset", showDivider: true) {
+                        Picker("", selection: primaryLanguageSelection) {
+                            Text("Auto").tag(Self.automaticLanguageTag)
+                            ForEach(primaryLanguageOptions, id: \.code) { lang in
+                                Text(lang.name).tag(lang.code)
+                            }
+                        }
+                        .frame(width: 160)
                     }
                 }
             }
@@ -132,29 +141,6 @@ struct TextAndTranslationSettingsView: View {
                     }
                 }
             }
-
-            // TODO: Re-enable the "Language" group once OCRCoordinator actually
-            // threads settings.ocrPrimaryLanguage into TextRecognizer. Today
-            // TextRecognizer.swift:86 sets `request.recognitionLanguages` from
-            // a local parameter and the setting value is never passed in —
-            // selecting a language here would have no effect on recognition.
-            // When wiring it back, also uncomment the `.onAppear` below.
-            // SettingGroup(title: "Language") {
-            //     SettingCard {
-            //         SettingRow(label: "Primary Language", sublabel: "Auto-detect if unset") {
-            //             Picker("", selection: Binding(
-            //                 get: { viewModel.ocrPrimaryLanguage ?? "auto" },
-            //                 set: { viewModel.ocrPrimaryLanguage = $0 == "auto" ? nil : $0 }
-            //             )) {
-            //                 Text("Auto").tag("auto")
-            //                 ForEach(supportedLanguages, id: \.code) { lang in
-            //                     Text(lang.name).tag(lang.code)
-            //                 }
-            //             }
-            //             .frame(width: 160)
-            //         }
-            //     }
-            // }
         }
         .task {
             let codes = await LanguagePreference.loadSupportedLanguageCodes()
@@ -162,7 +148,7 @@ struct TextAndTranslationSettingsView: View {
         }
         .onAppear {
             loadProviderAPIKey()
-            // loadSupportedLanguages()
+            loadSupportedLanguages()
         }
     }
 
@@ -207,14 +193,43 @@ struct TextAndTranslationSettingsView: View {
         }
     }
 
-    private func loadSupportedLanguages() {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        let codes = (try? request.supportedRecognitionLanguages()) ?? []
-        let locale = Locale.current
-        supportedLanguages = codes.compactMap { code in
-            let name = locale.localizedString(forLanguageCode: code) ?? code
-            return (code: code, name: name)
+    private static let automaticLanguageTag = "auto"
+
+    /// Shows what recognition will actually use: a stored language Vision no
+    /// longer supports reads as Auto, and when the supported list is
+    /// unavailable the stored language is kept (and listed) rather than hidden.
+    private var primaryLanguageSelection: Binding<String> {
+        Binding(
+            get: {
+                let stored = viewModel.ocrPrimaryLanguage
+                let languages = TextRecognizer.recognitionLanguages(
+                    primary: stored,
+                    supported: supportedLanguages.map(\.code)
+                )
+                guard languages != nil, let stored else { return Self.automaticLanguageTag }
+                return stored
+            },
+            set: { viewModel.ocrPrimaryLanguage = $0 == Self.automaticLanguageTag ? nil : $0 }
+        )
+    }
+
+    private var primaryLanguageOptions: [(code: String, name: String)] {
+        guard supportedLanguages.isEmpty,
+              let stored = viewModel.ocrPrimaryLanguage, !stored.isEmpty else {
+            return supportedLanguages
         }
+        return [(code: stored, name: Self.languageName(stored))]
+    }
+
+    private func loadSupportedLanguages() {
+        supportedLanguages = TextRecognizer.supportedLanguages.map { code in
+            (code: code, name: Self.languageName(code))
+        }
+    }
+
+    /// `localizedString(forIdentifier:)` keeps the script, so Traditional and
+    /// Simplified Chinese get different names.
+    private static func languageName(_ code: String) -> String {
+        Locale.current.localizedString(forIdentifier: code) ?? code
     }
 }

@@ -78,11 +78,12 @@ final class OCRCoordinator {
             height: rect.height
         )
         let displayID = screen.displayID
+        let primaryLanguage = settings.ocrPrimaryLanguage
 
         runner.run(on: screen, capture: {
             try await ScreenCaptureManager.captureArea(rect: screenRect, displayID: displayID).image
         }, recognize: { image in
-            try await OCRContent.recognize(image: image, detectURLs: false)
+            try await OCRContent.recognize(image: image, detectURLs: false, primaryLanguage: primaryLanguage)
         }, completion: { [self] result in
             switch result {
             case .success(let regions):
@@ -125,8 +126,9 @@ final class OCRCoordinator {
 
     private func beginVisualOCR(image: CGImage, anchorScreen: NSScreen?) {
         let detectLinks = settings.ocrDetectLinks
+        let primaryLanguage = settings.ocrPrimaryLanguage
         runner.run(on: anchorScreen, capture: { image }, recognize: { image in
-            try await OCRContent.recognize(image: image, detectURLs: detectLinks)
+            try await OCRContent.recognize(image: image, detectURLs: detectLinks, primaryLanguage: primaryLanguage)
         }, completion: { [self] result in
             switch result {
             case .success(let regions):

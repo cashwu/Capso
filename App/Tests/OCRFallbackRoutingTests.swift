@@ -13,7 +13,7 @@ final class OCRFallbackRoutingTests: XCTestCase {
         let router = OCRFallbackRouter()
         let calls = OCRRoutingCalls()
         for _ in 0..<3 {
-            _ = try await router.recognize(automaticLanguages: true) { @Sendable in
+            _ = try await router.recognize { @Sendable in
                 await calls.recordPrimary()
                 throw Self.visionFailure
             } fallback: { @Sendable in
@@ -30,7 +30,7 @@ final class OCRFallbackRoutingTests: XCTestCase {
         let router = OCRFallbackRouter()
         let calls = OCRRoutingCalls()
         for _ in 0..<3 {
-            _ = try await router.recognize(automaticLanguages: true) { @Sendable in
+            _ = try await router.recognize { @Sendable in
                 await calls.recordPrimary()
                 return []
             } fallback: { @Sendable in
@@ -46,7 +46,7 @@ final class OCRFallbackRoutingTests: XCTestCase {
     func testCancelledHelperDoesNotLatchFallback() async throws {
         let router = OCRFallbackRouter()
         let task = Task { @Sendable in
-            try await router.recognize(automaticLanguages: true) { @Sendable in
+            try await router.recognize { @Sendable in
                 throw Self.visionFailure
             } fallback: { @Sendable in
                 withUnsafeCurrentTask { $0?.cancel() }
@@ -60,7 +60,7 @@ final class OCRFallbackRoutingTests: XCTestCase {
             XCTAssertTrue(error is CancellationError)
         }
         let calls = OCRRoutingCalls()
-        _ = try await router.recognize(automaticLanguages: true) { @Sendable in
+        _ = try await router.recognize { @Sendable in
             await calls.recordPrimary()
             return []
         } fallback: { @Sendable in
@@ -74,11 +74,11 @@ final class OCRFallbackRoutingTests: XCTestCase {
 
     func testCancellationInLatchedHelperStillPropagates() async throws {
         let router = OCRFallbackRouter()
-        _ = try await router.recognize(automaticLanguages: true) { @Sendable in
+        _ = try await router.recognize { @Sendable in
             throw Self.visionFailure
         } fallback: { @Sendable in [] }
         let task = Task { @Sendable in
-            try await router.recognize(automaticLanguages: true) { @Sendable in
+            try await router.recognize { @Sendable in
                 XCTFail("A confirmed failure must bypass the primary")
                 return []
             } fallback: { @Sendable in
@@ -97,7 +97,7 @@ final class OCRFallbackRoutingTests: XCTestCase {
     func testFailedHelperDoesNotLatchFallback() async throws {
         let router = OCRFallbackRouter()
         do {
-            _ = try await router.recognize(automaticLanguages: true) { @Sendable in
+            _ = try await router.recognize { @Sendable in
                 throw Self.visionFailure
             } fallback: { @Sendable in
                 throw URLError(.cannotDecodeContentData)
@@ -107,25 +107,7 @@ final class OCRFallbackRoutingTests: XCTestCase {
             XCTAssertEqual((error as? URLError)?.code, .cannotDecodeContentData)
         }
         let calls = OCRRoutingCalls()
-        _ = try await router.recognize(automaticLanguages: true) { @Sendable in
-            await calls.recordPrimary()
-            return []
-        } fallback: { @Sendable in
-            await calls.recordFallback()
-            return []
-        }
-        let counts = await calls.counts
-        XCTAssertEqual(counts.primary, 1)
-        XCTAssertEqual(counts.fallback, 0)
-    }
-
-    func testExplicitLanguagesStillUsePrimaryAfterConfirmedFailure() async throws {
-        let router = OCRFallbackRouter()
-        _ = try await router.recognize(automaticLanguages: true) { @Sendable in
-            throw Self.visionFailure
-        } fallback: { @Sendable in [] }
-        let calls = OCRRoutingCalls()
-        _ = try await router.recognize(automaticLanguages: false) { @Sendable in
+        _ = try await router.recognize { @Sendable in
             await calls.recordPrimary()
             return []
         } fallback: { @Sendable in
@@ -141,7 +123,7 @@ final class OCRFallbackRoutingTests: XCTestCase {
         let router = OCRFallbackRouter()
         let calls = OCRRoutingCalls()
         do {
-            _ = try await router.recognize(automaticLanguages: true) { @Sendable in
+            _ = try await router.recognize { @Sendable in
                 throw URLError(.unknown)
             } fallback: { @Sendable in
                 await calls.recordFallback()
@@ -159,7 +141,7 @@ final class OCRFallbackRoutingTests: XCTestCase {
         let router = OCRFallbackRouter()
         let calls = OCRRoutingCalls()
         let task = Task { @Sendable in
-            try await router.recognize(automaticLanguages: true) { @Sendable in
+            try await router.recognize { @Sendable in
                 withUnsafeCurrentTask { $0?.cancel() }
                 throw Self.visionFailure
             } fallback: { @Sendable in

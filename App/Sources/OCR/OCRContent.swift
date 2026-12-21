@@ -5,11 +5,18 @@ import OCRKit
 /// Printed text and QR codes read from one image.
 enum OCRContent {
     /// Reads both at once. A failure on one side is only reported when the other found nothing.
-    static func recognize(image: CGImage, detectURLs: Bool) async throws -> [TextRegion] {
+    /// - Parameter primaryLanguage: The user's primary OCR language; `nil` lets Vision detect it.
+    static func recognize(image: CGImage, detectURLs: Bool, primaryLanguage: String?) async throws -> [TextRegion] {
         async let detectedCodes = try? BarcodeRecognizer.detectQRCodes(in: image)
+        // Asking Vision for its language list is skipped for automatic
+        // detection, where the answer can't change the result.
+        let languages = primaryLanguage == nil ? nil : TextRecognizer.recognitionLanguages(
+            primary: primaryLanguage,
+            supported: TextRecognizer.supportedLanguages
+        )
         let text: [TextRegion]
         do {
-            text = try await OCRProcessFallback.recognize(image: image, detectURLs: detectURLs)
+            text = try await OCRProcessFallback.recognize(image: image, languages: languages, detectURLs: detectURLs)
         } catch {
             guard let codes = await detectedCodes, !codes.isEmpty else { throw error }
             return merge(text: [], codes: codes)

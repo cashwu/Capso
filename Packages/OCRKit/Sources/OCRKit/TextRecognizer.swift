@@ -26,7 +26,8 @@ public enum TextRecognizer {
     /// request fails with `TextRecognition.CRImageReaderError error 1`, while
     /// the `.fast` level (no neural network) keeps working. Rather than fail
     /// the whole capture, fall back to `.fast` for that call — but only when
-    /// `.fast` supports the user's languages, since it turns CJK into garbage.
+    /// `.fast` supports the requested (or, when automatic, the user's preferred)
+    /// languages, since it turns CJK into garbage.
     public static func recognize(
         image: CGImage,
         languages: [String]? = nil,
@@ -38,7 +39,13 @@ public enum TextRecognizer {
             languages: languages,
             level: level,
             detectURLs: detectURLs,
-            allowsFastFallback: fastReadsPreferredLanguages,
+            allowsFastFallback: {
+                fastFallbackAllowed(
+                    explicit: languages,
+                    preferred: Locale.preferredLanguages,
+                    fastLanguages: fastLanguages()
+                )
+            },
             run: recognizeWithVision
         )
     }

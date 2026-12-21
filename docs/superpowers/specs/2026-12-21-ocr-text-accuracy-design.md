@@ -81,7 +81,7 @@
 | 模組 | 變更 |
 |---|---|
 | OCRKit `TextRecognizer.recognitionLanguages(primary:supported:)`（新增，新檔案） | `public static func recognitionLanguages(primary: String?, supported: [String]) -> [String]?`，實作 R1 的「不在支援清單視為自動」與 R2；`supported` 為空時照用 `primary`。另有 `public static var supportedLanguages: [String]`，回傳 Vision `.accurate` 的清單，失敗時為空。支援清單用參數傳入，測試不依賴 macOS 版本 |
-| OCRKit `TextRecognizer.recognize` | 公開簽章不變。`.fast` 備援改看 internal 的 `fastFallbackLanguages(explicit:preferred:)`：`explicit` 不是 `nil` 時用它，否則用系統偏好語言，再交給既有的 `fastSupports`（R5） |
+| OCRKit `TextRecognizer.recognize` | 公開簽章不變。`.fast` 備援改看 internal 的 `fastFallbackAllowed(explicit:preferred:fastLanguages:)`：以 `fastFallbackLanguages(explicit:preferred:)` 選出語言（`explicit` 不是 `nil` 時用它，否則用系統偏好語言），再交給既有的 `fastSupports`（R5） |
 | OCRKit `RecognizedTextCleanup`（新增，新檔案） | `public static func clean(_ text: String, primaryLanguage: String?) -> String`，依序呼叫 internal 的 `HalfwidthRestorer`（R7）與 `SimplifiedConverter`（R8） |
 | App `OCRContent.recognize` | 加上 `primaryLanguage: String?`，把辨識語言交給 `OCRProcessFallback.recognize`。整理由新的 `OCRContent.cleaned(_ regions: [TextRegion], primaryLanguage: String?) -> [TextRegion]` 負責，對 `merge` 的結果呼叫，跳過 `isQRCode` 的區域；測試直接對它驗證 |
 | App `OCRCoordinator` | Instant OCR 與 Visual OCR 傳入 `settings.ocrPrimaryLanguage` |
@@ -98,8 +98,8 @@ runner.run(on: screen, capture: { … }, recognize: { image in
 }, completion: { … })
 
 // OCRContent
-let languages = TextRecognizer.recognitionLanguages(primary: primaryLanguage,
-                                                    supported: TextRecognizer.supportedLanguages)
+let languages = primaryLanguage == nil ? nil : TextRecognizer.recognitionLanguages(
+    primary: primaryLanguage, supported: TextRecognizer.supportedLanguages)
 let text = try await OCRProcessFallback.recognize(image: image, languages: languages, detectURLs: detectURLs)
 return cleaned(merge(text: text, codes: codes), primaryLanguage: primaryLanguage)
 

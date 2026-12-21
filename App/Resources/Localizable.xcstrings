@@ -11815,7 +11815,6 @@
       }
     },
     "Auto-detect if unset" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11863,6 +11862,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Определять автоматически, если не задан"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayarlanmamışsa otomatik algıla"
           }
         },
         "zh-Hans" : {
@@ -44785,7 +44790,6 @@
       }
     },
     "Primary Language" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -44833,6 +44837,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Основной язык"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Birincil Dil"
           }
         },
         "zh-Hans" : {

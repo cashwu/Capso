@@ -90,6 +90,69 @@ final class OCRProcessFallbackTests: XCTestCase {
         XCTAssertTrue(regions.isEmpty)
     }
 
+    func testExplicitLanguagesRetryInHelperWithTheSameLanguages_E5() async throws {
+        let regions = try await OCRProcessFallback.recognize(
+            image: makeImage(), languages: ["zh-Hant", "en-US"], level: .accurate, detectURLs: false,
+            run: { _, _, _, _ in throw Self.engineError },
+            retry: { _, languages, _, _ in
+                XCTAssertEqual(languages, ["zh-Hant", "en-US"])
+                return [TextRegion(text: "繁體", boundingBox: .zero, confidence: 1)]
+            }
+        )
+        XCTAssertEqual(regions.map(\.text), ["繁體"])
+    }
+
+    func testConfirmedFailureWithExplicitLanguagesSkipsPrimaryNextTime_E5() async throws {
+        let router = OCRFallbackRouter()
+        let primaryCalls = OCRCallCounter()
+        for _ in 0..<2 {
+            _ = try await OCRProcessFallback.recognize(
+                image: makeImage(), languages: ["zh-Hant", "en-US"], level: .accurate, detectURLs: false,
+                run: { _, _, _, _ in
+                    primaryCalls.increment()
+                    throw Self.engineError
+                },
+                retry: { _, _, _, _ in [] },
+                router: router
+            )
+        }
+        XCTAssertEqual(primaryCalls.value, 1)
+    }
+
+    func testHelperArgumentsRoundTripLanguages_E5() throws {
+        let input = URL(fileURLWithPath: "/tmp/in put.png")
+        let output = URL(fileURLWithPath: "/tmp/regions.json")
+        for languages in [nil, ["zh-Hant", "en-US"], ["en-US"]] as [[String]?] {
+            let request = OCRProcessFallback.HelperRequest(
+                inputURL: input, outputURL: output, languages: languages, level: .fast, detectURLs: true
+            )
+            let arguments = ["/Applications/Capso.app/Contents/MacOS/Capso"]
+                + OCRProcessFallback.helperArguments(for: request)
+            XCTAssertEqual(OCRProcessFallback.helperRequest(from: arguments), request)
+        }
+    }
+
+    func testNonHelperArgumentsAreIgnored() {
+        XCTAssertNil(OCRProcessFallback.helperRequest(from: ["/Applications/Capso.app/Contents/MacOS/Capso"]))
+        XCTAssertNil(OCRProcessFallback.helperRequest(from: ["Capso", "-NSDocumentRevisionsDebugMode", "YES"]))
+    }
+
+    func testFreshHelperProcessAcceptsExplicitLanguages_E5() async throws {
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 640, height: 160, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 640, height: 160))
+        let regions = try await OCRProcessFallback.recognize(
+            image: XCTUnwrap(context.makeImage()), languages: ["zh-Hant", "en-US"], level: .accurate,
+            detectURLs: false,
+            run: { _, _, _, _ in throw Self.engineError }
+        )
+        XCTAssertTrue(regions.isEmpty)
+    }
+
     private func makeImage() throws -> CGImage {
         let context = try XCTUnwrap(CGContext(
             data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
@@ -97,5 +160,22 @@ final class OCRProcessFallbackTests: XCTestCase {
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
         return try XCTUnwrap(context.makeImage())
+    }
+}
+
+private final class OCRCallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+
+    func increment() {
+        lock.lock()
+        defer { lock.unlock() }
+        count += 1
     }
 }

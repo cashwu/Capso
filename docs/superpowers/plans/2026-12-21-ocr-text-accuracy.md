@@ -4,19 +4,19 @@
 
 每個 task 做完時都要符合[完成條件](../../tdd.md#6-完成條件)，並執行[驗證指令](../../tdd.md#4-驗證指令)中的建置、`OCRKit` 測試與 app 測試。執行 app 測試前，先取得使用者同意，並由使用者結束正式版、備份資料（tdd.md §4、§5）。
 
-- [ ] **T1** 主要語言接到擷取文字
-  - 狀態：未開始；必要
+- [x] **T1** 主要語言接到擷取文字
+  - 狀態：已完成；必要。2026-12-21 `OCRKit` 測試（XCTest 30 個、Swift Testing 8 個）與 `CapsoTests`（562 個）全部通過；E5 的 4 個新測試先在修改前的程式上以預期原因失敗
   - 範圍：
-    - [ ] OCRKit 新增 `TextRecognizer.recognitionLanguages(primary:supported:)` 與 `supportedLanguages`（新檔案）
-    - [ ] `TextRecognizer.recognize` 指定語言時，以那組語言判斷 `.fast` 備援，判斷抽成 `fastFallbackLanguages(explicit:preferred:)`（R5）
-    - [ ] `OCRContent.recognize` 加上 `primaryLanguage`，`OCRCoordinator` 的 Instant OCR、Visual OCR 傳入 `settings.ocrPrimaryLanguage`
-    - [ ] helper 支援指定語言，參數的組成與解析抽成 internal 函式；`OCRFallbackRouter` 刪除 `automaticLanguages`；刪除 `explicitLanguagesUnsupported` 與相關註解（R4）
-    - [ ] 設定頁的主要語言移到「文字辨識」群組，名稱分得出繁簡，刪除 TODO 註解；`Localizable.xcstrings` 補上 `Primary Language`、`Auto-detect if unset` 的 `tr`
+    - [x] OCRKit 新增 `TextRecognizer.recognitionLanguages(primary:supported:)` 與 `supportedLanguages`（新檔案）
+    - [x] `TextRecognizer.recognize` 指定語言時，以那組語言判斷 `.fast` 備援，判斷抽成 `fastFallbackLanguages(explicit:preferred:)` 與 `fastFallbackAllowed(explicit:preferred:fastLanguages:)`（R5）
+    - [x] `OCRContent.recognize` 加上 `primaryLanguage`，`OCRCoordinator` 的 Instant OCR、Visual OCR 傳入 `settings.ocrPrimaryLanguage`
+    - [x] helper 支援指定語言，參數的組成與解析抽成 internal 函式；`OCRFallbackRouter` 刪除 `automaticLanguages`；刪除 `explicitLanguagesUnsupported` 與相關註解（R4）
+    - [x] 設定頁的主要語言移到「文字辨識」群組，名稱分得出繁簡，刪除 TODO 註解；`Localizable.xcstrings` 補上 `Primary Language`、`Auto-detect if unset` 的 `tr`
   - 不含：半形還原、繁體化、預熱，以及翻譯、自動塗銷、標註文字偵測的語言
   - 介面變更：設計第 4 節的 `recognitionLanguages(primary:supported:)`、`OCRContent.recognize`、`OCRProcessFallback`、`OCRFallbackRouter`、`OCRSettingsView`
   - 依賴：無
   - 驗收：R1–R6、E2、E3、E5、E6
-  - 驗證層級：`OCRKit` 測試新增 E2、E3（注入支援清單）與 E6（對 `fastFallbackLanguages` 與 `fastSupports`）。`CapsoTests` 修改 `OCRFallbackRoutingTests` 的指定語言案例，`OCRProcessFallbackTests` 新增 retry 收到同一組語言與 helper 參數往返的案例（E5）。E1 不寫成真實 Vision 測試：程式畫出的清晰文字在自動偵測下未必會錯，無法先以預期原因失敗，`swift test` 又是新的程式身分，每組模型要先編譯 20–30 秒；改由 T4 的 E14 實機驗收。E4 的選單由 T4 實機確認
+  - 驗證層級：`OCRKit` 測試新增 E2、E3（注入支援清單）與 E6（對 `fastFallbackLanguages` 與 `fastFallbackAllowed`）。`CapsoTests` 修改 `OCRFallbackRoutingTests` 的指定語言案例，`OCRProcessFallbackTests` 新增 retry 收到同一組語言與 helper 參數往返的案例（E5）。E1 不寫成真實 Vision 測試：程式畫出的清晰文字在自動偵測下未必會錯，無法先以預期原因失敗，`swift test` 又是新的程式身分，每組模型要先編譯 20–30 秒；改由 T4 的 E14 實機驗收。E4 的選單由 T4 實機確認
 
 - [ ] **T2** 半形還原
   - 狀態：未開始；必要
