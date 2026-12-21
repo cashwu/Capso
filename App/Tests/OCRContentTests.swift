@@ -33,4 +33,17 @@ final class OCRContentTests: XCTestCase {
         XCTAssertEqual(OCRContent.joinedText([line], separator: " "), line.text)
         XCTAssertEqual(OCRContent.joinedText([], separator: " "), "")
     }
+
+    func testCleanedRestoresHalfwidthTextButLeavesQRPayloads_E10() {
+        let printed = TextRegion(
+            text: "f（x）；", boundingBox: CGRect(x: 1, y: 2, width: 3, height: 4), confidence: 0.5, isURL: true
+        )
+        let payload = code("ID（42）；")
+        let cleaned = OCRContent.cleaned([printed, payload], primaryLanguage: "zh-Hant")
+        XCTAssertEqual(cleaned.map(\.text), ["f(x);", "ID（42）；"])
+        XCTAssertEqual(cleaned.map(\.isQRCode), [false, true])
+        XCTAssertEqual(cleaned[0].boundingBox, printed.boundingBox)
+        XCTAssertEqual(cleaned[0].confidence, 0.5)
+        XCTAssertTrue(cleaned[0].isURL)
+    }
 }

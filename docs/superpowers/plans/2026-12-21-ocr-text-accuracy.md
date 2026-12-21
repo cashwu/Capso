@@ -18,11 +18,11 @@
   - 驗收：R1–R6、E2、E3、E5、E6
   - 驗證層級：`OCRKit` 測試新增 E2、E3（注入支援清單）與 E6（對 `fastFallbackLanguages` 與 `fastFallbackAllowed`）。`CapsoTests` 修改 `OCRFallbackRoutingTests` 的指定語言案例，`OCRProcessFallbackTests` 新增 retry 收到同一組語言與 helper 參數往返的案例（E5）。E1 不寫成真實 Vision 測試：程式畫出的清晰文字在自動偵測下未必會錯，無法先以預期原因失敗，`swift test` 又是新的程式身分，每組模型要先編譯 20–30 秒；改由 T4 的 E14 實機驗收。E4 的選單由 T4 實機確認
 
-- [ ] **T2** 半形還原
-  - 狀態：未開始；必要
+- [x] **T2** 半形還原
+  - 狀態：已完成；必要。2026-12-21 `OCRKit` 測試（XCTest 30 個、Swift Testing 18 個）與 `CapsoTests`（563 個）全部通過；E10 先在空殼上以預期原因失敗
   - 範圍：
-    - [ ] OCRKit 新增 `RecognizedTextCleanup` 與 internal 的 `HalfwidthRestorer`（新檔案）
-    - [ ] 新增 `OCRContent.cleaned(_:primaryLanguage:)`，`recognize` 對 merge 的結果呼叫，跳過 QR 碼區域
+    - [x] OCRKit 新增 `RecognizedTextCleanup` 與 internal 的 `HalfwidthRestorer`（新檔案）
+    - [x] 新增 `OCRContent.cleaned(_:primaryLanguage:)`，`recognize` 對 merge 的結果呼叫，跳過 QR 碼區域
   - 不含：繁體化、全形空白與中文引號
   - 介面變更：設計第 4 節的 `RecognizedTextCleanup`、`OCRContent.cleaned`；T1 已完成時沿用 `OCRContent` 的 `primaryLanguage`，未完成時先不傳
   - 依賴：無

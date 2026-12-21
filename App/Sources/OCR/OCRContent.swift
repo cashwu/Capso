@@ -21,7 +21,7 @@ enum OCRContent {
             guard let codes = await detectedCodes, !codes.isEmpty else { throw error }
             return merge(text: [], codes: codes)
         }
-        return merge(text: text, codes: await detectedCodes ?? [])
+        return cleaned(merge(text: text, codes: await detectedCodes ?? []), primaryLanguage: primaryLanguage)
     }
 
     /// Text first, then one region per distinct payload. Text "read" from the modules
@@ -35,6 +35,18 @@ enum OCRContent {
         }
         var payloads = Set<String>()
         return printed + codes.filter { payloads.insert($0.text).inserted }
+    }
+
+    /// Cleans recognized printed text; QR code payloads are data and stay exact.
+    static func cleaned(_ regions: [TextRegion], primaryLanguage: String?) -> [TextRegion] {
+        regions.map { region in
+            region.isQRCode ? region : TextRegion(
+                text: RecognizedTextCleanup.clean(region.text, primaryLanguage: primaryLanguage),
+                boundingBox: region.boundingBox,
+                confidence: region.confidence,
+                isURL: region.isURL
+            )
+        }
     }
 
     /// Text for the clipboard. Payloads that are also printed in the image appear once.
