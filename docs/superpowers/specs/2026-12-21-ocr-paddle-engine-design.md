@@ -67,7 +67,7 @@ Capso 的擷取文字與擷取表格用 Vision。等寬字型的英文、中英�
 **Ollama**
 
 - **R7 啟動 Ollama**：框選完成後連不上 Ollama 時，在背景啟動 Ollama app（隱藏、不搶焦點，同 Glyphnip P13），進度提示立即改成「正在啟動 Ollama…」，最多等 30 秒；就緒後換成「正在辨識文字…」並辨識同一張圖。30 秒仍連不上時提示「Ollama 沒有回應」。Ollama 有回應但回報錯誤時不啟動，依 R11。
-- **R8 時間上限**：從送出圖片起最多 60 秒，不含 R7 的啟動時間；時間到時沒有任何內容，提示「辨識逾時」。
+- **R8 時間上限**：從送出圖片起最多 60 秒，不含 R7 的啟動時間；時間到時沒有任何內容，提示「辨識逾時」。擷取表格時，已收到的輸出組不成可輸出的表格（例如只有 `<fcel>a`）也算沒有內容。原因：模型還沒寫完，提示「沒有偵測到表格」會誤導。
 - **R9 沒有安裝 Ollama**：連不上、也找不到 Ollama app 時，提示「尚未安裝 Ollama」並打開文字辨識群組所在的設定頁。用其他方式安裝、已在 `127.0.0.1:11434` 執行的 Ollama 可以正常使用。
 - **R10 缺模型**：`/api/chat` 回 404 時，提示「尚未下載 PaddleOCR-VL 模型」並打開設定頁，不自動下載。
 - **R11 其他失敗**：連線中斷、Ollama 回報錯誤時提示 `OCR: <原因>`（同現在的格式）。R6–R11 都不寫剪貼簿，也不改用 Vision。
@@ -83,7 +83,9 @@ Capso 的擷取文字與擷取表格用 Vision。等寬字型的英文、中英�
 - **R15 模型狀態**：文字辨識群組在引擎選項下方顯示 PaddleOCR-VL 模型的狀態：已安裝、未安裝、下載中（百分比）或無法確認；查到結果前顯示載入圖示。引擎是 Vision 時也顯示。Ollama 沒有回應時顯示「無法確認」、「啟動 Ollama」按鈕與「下載 Ollama」連結（`https://ollama.com/download`），同 Glyphnip 的設定頁。只打開這一頁不會啟動 Ollama。
   - 重查時機：打開這一頁時、按「啟動 Ollama」且 Ollama 就緒後、下載結束（完成、失敗或取消）後。
   - 先後：下載中不重查；查詢結果比下載結束晚回來時，以下載的結果為準（已收到 `success` 就是已安裝）。
-  - 按「啟動 Ollama」後等待就緒，最多 30 秒；失敗時在按鈕旁顯示原因（找不到 app、沒有回應）。
+  - 按「啟動 Ollama」後等待就緒，最多 30 秒；失敗時在按鈕旁顯示原因（找不到 app、沒有回應，或 Ollama 回報的錯誤）。
+  - Ollama 有回應但回報錯誤（例如 HTTP 500、無法解讀的清單）時也顯示「無法確認」；按「啟動 Ollama」時 Ollama 已在執行、不會重開，查詢仍回錯誤，按鈕旁顯示 Ollama 回報的原因（使用者選定，2026-12-21）。
+  - 已安裝與否以模型名稱比對，不分大小寫，和 Ollama 一致。
 - **R16 下載**：同 Glyphnip R22：按「下載」才開始，可以取消，再按會接續；進度是各檔案已下載位元組總和除以模型大小（1,817,540,299 bytes），收到 `success` 前最多 99%；串流中的 `error`、沒收到 `success` 就結束、連續 60 秒沒有新回報都算失敗，顯示原因；總時間沒有上限。關閉設定視窗後下載繼續；結束 Capso 時停止，下次可接續。
 - **R17 離線模式**：依啟動時的離線模式（`NetworkPolicy`），開啟時「下載」按鈕停用並說明「離線模式下無法下載模型」。辨識與狀態查詢只連本機，照常可用（使用者選定）。在設定裡切換離線模式要重新開啟 Capso 才生效，已在下載的不停止，同翻譯與雲端分享（`offlineModeRequiresRelaunch`）。
 - **R18 本機**：只連 `http://127.0.0.1:11434`，模型 `hf.co/PaddlePaddle/PaddleOCR-VL-1.5-GGUF:latest`；請求參數同 Glyphnip（`temperature` 0、`num_ctx` 16384、`num_predict` 8000、`keep_alive` 30m）。
@@ -136,7 +138,7 @@ public final class OllamaOCR: OllamaRecognizing {
     public func start() async throws
     /// 進度 0...0.99，收到 `success` 時送出 1 再結束。
     public func downloadModel() -> AsyncThrowingStream<Double, any Error>
-    // internal，測試用：init(launcher:baseURL:modelName:limits:)，limits 含 R7、R8、R16 的時間上限
+    // internal，測試用：init(launcher:baseURL:modelName:limits:modelSize:)，limits 含 R7、R8、R16 的時間上限，modelSize 用於下載進度
 }
 
 // App
@@ -234,7 +236,7 @@ Glyphnip 的 P5、P7、P8、P10、P12、P13（空白圖在表格模式重複、4
 
 待驗證：
 
-- 合併儲存格的實際輸出：探針的兩張圖沒有合併儲存格。R4 依 Glyphnip `TableParser` 的處理（標記後的文字歸該格，`<lcel>` 等是空格），輸出和擷取表格設計 R6 相同。T1 的真實 Ollama 測試加一張有跨欄表頭的圖；結果不符合 R6 時，以實際輸出修改 R4 並告知使用者。
+- 合併儲存格的實際輸出：已驗證（T1，2026-12-21）。`OllamaRealTests` 以自製的跨欄表頭圖辨識，表頭得到「Name、Score、空」，符合 R4 與擷取表格設計 R6；Glyphnip 的真實輸出 `merged-paddle.txt` 也以 `<lcel>`、`<ucel>` 佔位，轉換結果相同（OCRKit 測試 `realMergedCellOutputKeepsEveryColumn_R4`）。
 - 自建 app 連 `http://127.0.0.1:11434` 是否受 ATS 阻擋：Capso 沒有沙盒、有 `network.client`，Glyphnip P2 在 app bundle 內實測可連；T2 的 `CapsoTests` 真實 Ollama 測試在 app 內執行即可確認。
 - 單欄過濾擋不住所有誤判：Glyphnip P14 觀察到模型也會把一般段落標成兩欄表格，這種情況會被當成表格複製。接受；實機遇到時再決定是否加規則。
 - R13 的「Ollama 一次處理一個請求」依 Ollama 的預設（`OLLAMA_NUM_PARALLEL`）；取消在平行處理時一樣成立，只是理由變弱。

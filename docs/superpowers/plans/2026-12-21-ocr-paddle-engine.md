@@ -6,13 +6,14 @@
 
 真實 Ollama 測試：連 `127.0.0.1:11434`，沒有回應或缺模型時略過並在輸出註明原因，所以 CI 一律略過；本機的完成條件要在 Ollama 執行、模型已下載時跑過一次，結果記在回報。
 
-- [ ] **T1** OCRKit 的 Ollama 用戶端
-  - 狀態：未開始；必要
+- [x] **T1** OCRKit 的 Ollama 用戶端
+  - 狀態：完成（2026-12-21）；必要
   - 範圍：
-    - [ ] SharedKit 新增 `OCREngine` 與 `AppSettings.ocrEngine`（R1 的儲存、預設與無效值）
-    - [ ] OCRKit 新增 `OllamaOCR` 與介面型別（新檔案）：辨識文字與表格（R3 的切行、R4 的 OTSL 轉換與分表、單欄、R5（含去掉沒寫完的標記）–R8、R10、R11、R13 的取消、R18）、`modelState`、`start`、`downloadModel`（R16）
-    - [ ] OCRKit 的 `Package.swift` 測試 target 加 `resources`；Glyphnip 的 `table.png`、`text.png`、`blank.png` 複製進測試資源
-    - [ ] tdd.md 加上真實 Ollama 測試的前提、略過條件與執行方式
+    - [x] SharedKit 新增 `OCREngine` 與 `AppSettings.ocrEngine`（R1 的儲存、預設與無效值）
+    - [x] OCRKit 新增 `OllamaOCR` 與介面型別（新檔案）：辨識文字與表格（R3 的切行、R4 的 OTSL 轉換與分表、單欄、R5（含去掉沒寫完的標記）–R8、R10、R11、R13 的取消、R18）、`modelState`、`start`、`downloadModel`（R16）
+    - [x] OCRKit 的 `Package.swift` 測試 target 加 `resources`；Glyphnip 的 `table.png`、`text.png`、`blank.png` 複製進測試資源
+    - [x] tdd.md 加上真實 Ollama 測試的前提、略過條件與執行方式
+    - [x] `OllamaOCR` 產生的失敗原因（R11 的 `OCR: <原因>` 會顯示）加進 `Localizable.xcstrings`，補齊 11 種語言
   - 不含：App 的流程、提示與設定頁；`OllamaLaunching` 的實作（App 的 `OllamaAppLauncher`，T2）
   - 介面變更：設計第 4 節的 `OCREngine`、`AppSettings.ocrEngine`、`OllamaOCR` 與其介面型別、OCRKit `Package.swift`
   - 依賴：無

@@ -28,7 +28,7 @@
 | PaddleOCR-VL | 在本機 Ollama 執行的 OCR 模型，Ollama 名稱 `hf.co/PaddlePaddle/PaddleOCR-VL-1.5-GGUF:latest` | `OllamaOCR`、`OllamaOCR.displayName` | 介面顯示「PaddleOCR-VL 1.5」；Ollama 名稱只用在請求，不顯示 |
 | Ollama | 在本機執行模型的第三方程式，Capso 只連 `127.0.0.1:11434` | `OllamaOCR`、`OllamaRecognizing` | 使用者自行安裝 |
 | 啟動 Ollama | 連不上 Ollama 時在背景開啟 Ollama app 並等待就緒 | `OllamaLaunching`、`OllamaAppLauncher`、`OllamaPhase` | 最多等 30 秒 |
-| 儲存格標記 | PaddleOCR-VL 表格輸出的 OTSL 標記：`<fcel>`、`<ecel>`、`<lcel>`、`<ucel>`、`<xcel>`、`<nl>` | 無（`OllamaOCR` 內部） | 不叫 HTML 表格 |
+| 儲存格標記 | PaddleOCR-VL 表格輸出的 OTSL 標記：`<fcel>`、`<ecel>`、`<lcel>`、`<ucel>`、`<xcel>`、`<nl>` | `OTSLTableParser`（OCRKit 內部） | 不叫 HTML 表格 |
 | 不完整結果 | 輸出到上限或時間上限時已有的內容，照樣複製並警告「結果可能不完整」 | `OllamaResult.isComplete`、`OCROutcome.isComplete` | Vision 一律完整 |
 | 重複輸出 | 模型不斷輸出同一段內容，達門檻即停止並失敗 | `OllamaOCRError.repetitive` | 門檻同 Glyphnip R12 |
 | 模型區 | 設定「文字與翻譯」頁「文字辨識」群組內，顯示 PaddleOCR-VL 狀態、下載與進度的區塊 | `OllamaModelLibrary`、`OllamaModelState` | 由 `AppDelegate` 持有 |

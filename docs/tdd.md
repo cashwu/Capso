@@ -77,6 +77,13 @@ xcodebuild test -project Capso.xcodeproj -scheme Capso -configuration Debug CODE
   ```
 
 - CI 只測試部分 package，不能以 CI 通過代替本機檢查。
+- `OCRKit` 的 `OllamaRealTests` 連這台 Mac 上的真實 Ollama（`127.0.0.1:11434`）。Ollama 沒有執行或還沒下載 PaddleOCR-VL 1.5 時，整組略過並在輸出註明原因，所以 CI 一律略過。修改 Ollama 相關程式時，本機要在 Ollama 執行、模型已下載的狀態下跑一次，並確認輸出不是 skipped：
+
+  ```fish
+  swift test --package-path Packages/OCRKit --filter OllamaRealTests
+  ```
+
+  測試不會啟動 Ollama，也不會真的下載模型；用到的圖片在 `Packages/OCRKit/Tests/OCRKitTests/Resources`，都是自製內容。其中下載失敗的案例要求 Ollama 下載一個不存在的模型名稱，Ollama 會因此向模型網站查詢；沒有網路時一樣會失敗並帶出原因，所以結果不受網路影響。
 - `SharedKit` 的 `ClipboardPinContentReaderTests` 以系統文字辨識檢查結果，偶爾會以 `e5rtError` 失敗。只有這個錯誤時可以重跑，並在回報中說明；其他失敗要查明原因。
 
 ## 5. 需要使用者配合的驗證

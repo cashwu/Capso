@@ -1153,6 +1153,12 @@ public final class AppSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: "ocrPrimaryLanguage") }
     }
 
+    /// Missing or unknown values mean PaddleOCR-VL, so upgrading users switch too.
+    public var ocrEngine: OCREngine {
+        get { defaults.string(forKey: "ocrEngine").flatMap(OCREngine.init(rawValue:)) ?? .paddleOCRVL }
+        set { defaults.set(newValue.rawValue, forKey: "ocrEngine") }
+    }
+
     public var ocrOnboardingShown: Bool {
         get { defaults.object(forKey: "ocrOnboardingShown") as? Bool ?? false }
         set { defaults.set(newValue, forKey: "ocrOnboardingShown") }

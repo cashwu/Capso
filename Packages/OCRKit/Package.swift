@@ -7,6 +7,9 @@ let package = Package(
     dependencies: [.package(path: "../SharedKit")],
     targets: [
         .target(name: "OCRKit", dependencies: ["SharedKit"]),
-        .testTarget(name: "OCRKitTests", dependencies: ["OCRKit"]),
+        .testTarget(
+            name: "OCRKitTests", dependencies: ["OCRKit"],
+            // Self-made images for the tests that use the real Ollama.
+            resources: [.copy("Resources")]),
     ]
 )
