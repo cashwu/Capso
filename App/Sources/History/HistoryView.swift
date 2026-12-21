@@ -590,11 +590,11 @@ extension HistoryView {
 
 // MARK: - PDF Collection Card
 
-private struct HistoryCollectionCard: View {
+struct HistoryCollectionCard: View {
     let summary: HistoryCollectionSummary
     let coordinator: HistoryCoordinator
 
-    @State private var isHovered = false
+    @State var isHovered = false
     @State private var coverImage: NSImage?
     @State private var showRenameSheet = false
     @State private var renameDraft = ""
@@ -633,47 +633,45 @@ private struct HistoryCollectionCard: View {
                 .background(Color.purple.opacity(0.88))
                 .clipShape(RoundedRectangle(cornerRadius: 4))
                 .padding(6)
-
-                if isHovered {
-                    HStack(spacing: 5) {
-                        cardActionButton("folder", help: String(localized: "Open PDF Collection")) {
-                            coordinator.openCollection(summary.id)
-                        }
-                        cardActionButton("square.and.arrow.up", help: String(localized: "Export PDF")) {
-                            coordinator.exportCollectionAsPDF(summary.collection)
-                        }
-                        cardActionButton("trash", help: String(localized: "Delete Collection")) {
-                            confirmDeleteCollection()
-                        }
-                    }
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                }
             }
             .overlay(
                 RoundedRectangle(cornerRadius: 6)
                     .strokeBorder(.white.opacity(isHovered ? 0.14 : 0.06), lineWidth: 0.5)
             )
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(summary.collection.title)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+            HistoryCardFooter(showsToolbar: isHovered) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(summary.collection.title)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
 
-                HStack(spacing: 4) {
-                    Text(timeString)
-                    Circle()
-                        .fill(.tertiary)
-                        .frame(width: 2, height: 2)
-                    Text("\(summary.pageCount) pages")
+                    HStack(spacing: 4) {
+                        Text(timeString)
+                        Circle()
+                            .fill(.tertiary)
+                            .frame(width: 2, height: 2)
+                        Text("\(summary.pageCount) pages")
+                    }
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
                 }
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+            } toolbar: {
+                HStack(spacing: 2) {
+                    cardActionButton("folder", help: String(localized: "Open PDF Collection")) {
+                        coordinator.openCollection(summary.id)
+                    }
+                    cardActionButton("square.and.arrow.up", help: String(localized: "Export PDF")) {
+                        coordinator.exportCollectionAsPDF(summary.collection)
+                    }
+                    cardActionButton("trash", help: String(localized: "Delete Collection")) {
+                        confirmDeleteCollection()
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
         }
         .background(.white.opacity(isHovered ? 0.07 : 0.035))
         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -744,16 +742,7 @@ private struct HistoryCollectionCard: View {
 
     private func cardActionButton(_ systemImage: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.92))
-                .frame(width: 30, height: 30)
-                .background(.black.opacity(0.58))
-                .clipShape(RoundedRectangle(cornerRadius: 7))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7)
-                        .strokeBorder(.white.opacity(0.14), lineWidth: 0.5)
-                )
+            HistoryToolbarCell { Image(systemName: systemImage) }
         }
         .buttonStyle(.plain)
         .help(help)

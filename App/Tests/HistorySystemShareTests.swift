@@ -391,6 +391,68 @@ final class HistorySystemShareTests: XCTestCase {
         XCTAssertEqual(savePanels, 0)
     }
 
+    func testCollectionCardKeepsItsSizeWhenTheToolbarAppears() throws {  // E2, R2
+        let summary = try addCollection()
+        for width in [165, 300] as [CGFloat] {
+            func size(isHovered: Bool) -> CGSize {
+                NSHostingView(rootView: HistoryCollectionCard(
+                    summary: summary, coordinator: coordinator, isHovered: isHovered
+                ).frame(width: width)).fittingSize
+            }
+            XCTAssertEqual(size(isHovered: true), size(isHovered: false), "\(width) pt")
+        }
+    }
+
+    func testTheCornerOfTheExportButtonExportsTheCollection() async throws {  // E7, R5
+        let savePanels = try await savePanelsAfterClickingTheExportCorner(isHovered: true)
+        XCTAssertEqual(savePanels, ["Lecture.pdf"])
+        XCTAssertNil(coordinator.activeCollectionID)
+    }
+
+    func testCollectionCardHasNoButtonsWithoutThePointer() async throws {  // E4, R1
+        let savePanels = try await savePanelsAfterClickingTheExportCorner(isHovered: false)
+        XCTAssertEqual(savePanels, [])
+        XCTAssertNotNil(coordinator.activeCollectionID)
+    }
+
+    /// The names offered by the save panels that a click on the corner of the Export button opens.
+    private func savePanelsAfterClickingTheExportCorner(isHovered: Bool) async throws -> [String] {
+        var savePanels: [String] = []
+        coordinator.savePanelPresentation = SavePanelPresentation(
+            schedule: { $0() }, chooseURL: { savePanels.append($0.nameFieldStringValue); return nil }
+        )
+        let window = showCard(of: try addCollection(), isHovered: isHovered)
+        let content = try XCTUnwrap(window.contentView)
+        // Three buttons in the middle of the 44 pt below the 16:10 image, Export between the others.
+        let imageHeight = Self.cardSize.width / 1.6
+        let scale = isHovered ? 1.02 : 1
+        let export = NSPoint(x: content.bounds.midX, y: content.bounds.midY - imageHeight / 2 * scale)
+
+        try click(NSPoint(x: export.x + 10, y: export.y - 12), in: window)
+
+        try await wait { !savePanels.isEmpty || self.coordinator.activeCollectionID != nil }
+        return savePanels
+    }
+
+    func testClickingTheCoverOpensTheCollection() async throws {  // E8, R7
+        var savePanels = 0
+        coordinator.savePanelPresentation = SavePanelPresentation(
+            schedule: { $0() }, chooseURL: { _ in savePanels += 1; return nil }
+        )
+        let summary = try addCollection()
+        let window = showCard(of: summary)
+        let content = try XCTUnwrap(window.contentView)
+        let coverHeight = Self.cardSize.width / 1.6
+
+        try click(NSPoint(
+            x: content.bounds.midX, y: content.bounds.midY + (Self.cardSize.height - coverHeight) / 2
+        ), in: window)
+
+        try await wait { savePanels > 0 || self.coordinator.activeCollectionID != nil }
+        XCTAssertEqual(savePanels, 0)
+        XCTAssertEqual(coordinator.activeCollectionID, summary.id)
+    }
+
     // MARK: - Several screenshots
 
     func testFilterBarSharesOnlyTheScreenshotsOfAMixedSelection() async throws {  // E3, R11
@@ -548,6 +610,14 @@ final class HistorySystemShareTests: XCTestCase {
         return entry
     }
 
+    /// Adds a PDF collection with one page whose image exists, which exporting needs.
+    private func addCollection() throws -> HistoryCollectionSummary {
+        let collection = HistoryCollection(title: "Lecture")
+        try store.createCollection(collection)
+        coordinator.addEntries([try addScreenshot(width: 20, minute: 0)], toCollection: collection.id)
+        return try XCTUnwrap(coordinator.collections.first)
+    }
+
     /// Files written for dragging or sharing by these tests.
     private func writtenFiles() -> [URL] {
         let dragFolder = QuickAccessDragFileStore().directory
@@ -603,6 +673,15 @@ final class HistorySystemShareTests: XCTestCase {
         )
         try await wait { self.accessibilityLabels(in: window).contains("Drag Screenshot") }
         return window
+    }
+
+    private func showCard(of summary: HistoryCollectionSummary, isHovered: Bool = true) -> NSWindow {
+        show(
+            HistoryCollectionCard(summary: summary, coordinator: coordinator, isHovered: isHovered)
+                .frame(width: Self.cardSize.width)
+                .fixedSize(horizontal: false, vertical: true),
+            height: 240
+        )
     }
 
     private func makeWindow(height: CGFloat = 100) -> NSWindow {
