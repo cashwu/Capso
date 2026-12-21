@@ -58,7 +58,7 @@ xcodebuild -project Capso.xcodeproj -scheme Capso -configuration Debug CODE_SIGN
 swift test --package-path Packages/SharedKit
 ```
 
-測試 app。執行前先告知使用者，並由使用者結束正式版、備份資料（範圍見 §5）：
+測試 app。執行前先取得使用者同意（AGENTS.md「開發流程」），並由使用者結束正式版、備份資料（範圍見 §5）：
 
 ```sh
 xcodebuild test -project Capso.xcodeproj -scheme Capso -configuration Debug CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO -testLanguage en -only-testing:CapsoTests
