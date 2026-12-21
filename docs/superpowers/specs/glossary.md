@@ -31,7 +31,7 @@
 | 儲存格標記 | PaddleOCR-VL 表格輸出的 OTSL 標記：`<fcel>`、`<ecel>`、`<lcel>`、`<ucel>`、`<xcel>`、`<nl>` | `OTSLTableParser`（OCRKit 內部） | 不叫 HTML 表格 |
 | 不完整結果 | 輸出到上限或時間上限時已有的內容，照樣複製並警告「結果可能不完整」 | `OllamaResult.isComplete`、`OCROutcome.isComplete` | Vision 一律完整 |
 | 重複輸出 | 模型不斷輸出同一段內容，達門檻即停止並失敗 | `OllamaOCRError.repetitive` | 門檻同 Glyphnip R12 |
-| 模型區 | 設定「文字與翻譯」頁「文字辨識」群組內，顯示 PaddleOCR-VL 狀態、下載與進度的區塊 | `OllamaModelLibrary`、`OllamaModelState` | 由 `AppDelegate` 持有 |
+| 模型區 | 設定「文字與翻譯」頁「文字辨識」群組內，顯示 PaddleOCR-VL 狀態、下載與進度的區塊 | `OllamaModelLibrary`、`OllamaModelState`、`OllamaModelProviding` | 由 `AppDelegate` 持有；`OllamaModelProviding` 是它依賴的 App 內協定，`OllamaOCR` 符合，測試以假的實作代替 |
 | OCR 提示 | 擷取失敗時顯示的訊息，以及是否打開設定頁 | `OCRNotice`、`OCRCoordinator.notice(for:)`、`OCRCoordinator.opensSettings(_:overlayOpen:)` | 不完整結果的警告由 `OCROutcome.isComplete` 決定 |
 | 項目卡片 | 歷史視窗中代表一張截圖、一段錄影或一頁 PDF 的卡片 | `HistoryItemView` | 和「截圖卡片」（Quick Access）不同 |
 | PDF 集合卡片 | 歷史視窗中代表一個 PDF 集合的卡片 | `HistoryCollectionCard` | 打開後的每一頁是項目卡片 |

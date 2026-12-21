@@ -46,10 +46,15 @@ struct PreferencesView: View {
     @State private var selectedTab: PreferencesTab
     let viewModel: PreferencesViewModel
     let updateManager: UpdateManager?
+    let modelLibrary: OllamaModelLibrary
 
-    init(viewModel: PreferencesViewModel, updateManager: UpdateManager?, initialTab: PreferencesTab? = nil) {
+    init(
+        viewModel: PreferencesViewModel, updateManager: UpdateManager?, modelLibrary: OllamaModelLibrary,
+        initialTab: PreferencesTab? = nil
+    ) {
         self.viewModel = viewModel
         self.updateManager = updateManager
+        self.modelLibrary = modelLibrary
         self._selectedTab = State(initialValue: initialTab ?? .general)
     }
 
@@ -139,7 +144,7 @@ struct PreferencesView: View {
                 case .export:
                     ExportSettingsView(viewModel: viewModel)
                 case .ocr:
-                    TextAndTranslationSettingsView(viewModel: viewModel)
+                    TextAndTranslationSettingsView(viewModel: viewModel, modelLibrary: modelLibrary)
                 case .shortcuts:
                     ShortcutSettingsView(viewModel: viewModel)
                 }

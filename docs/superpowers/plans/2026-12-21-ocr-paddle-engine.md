@@ -41,12 +41,12 @@
     - 真實串接層：`CapsoTests` 以真實 `OllamaOCR` 呼叫 `OCRContent.recognizeTable(engine: .paddleOCRVL)`（沒有回應時略過並註明）。正向：程式畫出、表頭是簡體「结果」的 2 欄表格，主要語言 `zh-Hant` 得到表頭「結果」的 Markdown。負向：程式畫出的單欄清單得到 `nil`（沒有表格）；`OllamaAppLauncher` 傳入不存在的 bundle id 時回報找不到 app（E10 的 launcher 部分）。這同時確認 app 內可以連 `127.0.0.1`（ATS 待驗證項目）。
     - E9 由 T4 實機確認；啟動與等待本身由 T1 驗證。E10 的「找不到 app」無法在使用者的 Mac 實機重現（不能移除 Ollama），以上面的 launcher 測試、`notice(for:)` 與 T1 的假 launcher 驗證。
 
-- [ ] **T3** 設定頁的引擎選項與模型區
-  - 狀態：未開始；必要
+- [x] **T3** 設定頁的引擎選項與模型區
+  - 狀態：完成（2026-12-21）；必要
   - 範圍：
-    - [ ] `TextAndTranslationSettingsView`（檔案 `OCRSettingsView.swift`）加辨識引擎選項與說明（R1），`PreferencesViewModel` 加 `ocrEngine` 繫結
-    - [ ] `OllamaModelLibrary`（新檔案）與模型區（R15–R17），由 `AppDelegate` 持有，經 `PreferencesWindow`、`PreferencesView` 傳入
-    - [ ] `Localizable.xcstrings` 新增介面文字並補齊 11 種語言
+    - [x] `TextAndTranslationSettingsView`（檔案 `OCRSettingsView.swift`）加辨識引擎選項與說明（R1），`PreferencesViewModel` 加 `ocrEngine` 繫結
+    - [x] `OllamaModelLibrary`（新檔案）與模型區（R15–R17），由 `AppDelegate` 持有，經 `PreferencesWindow`、`PreferencesView` 傳入
+    - [x] `Localizable.xcstrings` 新增介面文字並補齊 11 種語言
   - 不含：刪除模型、自訂位址（不做清單）
   - 介面變更：設計第 4 節的 `OllamaModelLibrary`、`AppDelegate`、`PreferencesWindow`、`PreferencesView`、`PreferencesViewModel`、`TextAndTranslationSettingsView`
   - 依賴：T1、T2（共用 `OllamaAppLauncher`）

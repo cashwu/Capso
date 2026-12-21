@@ -10,17 +10,20 @@ final class PreferencesWindow {
     private let permissionManager: PermissionManager
     private let updateManager: UpdateManager?
     private let networkPolicy: NetworkPolicy
+    private let modelLibrary: OllamaModelLibrary
 
     init(
         settings: AppSettings,
         permissionManager: PermissionManager,
         updateManager: UpdateManager? = nil,
-        networkPolicy: NetworkPolicy = .process
+        networkPolicy: NetworkPolicy = .process,
+        modelLibrary: OllamaModelLibrary
     ) {
         self.settings = settings
         self.permissionManager = permissionManager
         self.updateManager = updateManager
         self.networkPolicy = networkPolicy
+        self.modelLibrary = modelLibrary
     }
 
     func show(tab: PreferencesTab? = nil) {
@@ -61,7 +64,9 @@ final class PreferencesWindow {
             permissionManager: permissionManager,
             networkPolicy: networkPolicy
         )
-        let hostingView = NSHostingView(rootView: PreferencesView(viewModel: viewModel, updateManager: updateManager, initialTab: tab))
+        let hostingView = NSHostingView(rootView: PreferencesView(
+            viewModel: viewModel, updateManager: updateManager, modelLibrary: modelLibrary, initialTab: tab
+        ))
         hostingView.translatesAutoresizingMaskIntoConstraints = false
         visualEffect.addSubview(hostingView)
         NSLayoutConstraint.activate([

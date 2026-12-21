@@ -6,6 +6,7 @@ import TranslationKit
 
 struct TextAndTranslationSettingsView: View {
     @Bindable var viewModel: PreferencesViewModel
+    let modelLibrary: OllamaModelLibrary
     @State private var supportedLanguages: [(code: String, name: String)] = []
     @State private var translationLanguages: [(code: String, name: String)] = LanguagePreference.sortedLanguages()
     @State private var providerAPIKey: String = ""
@@ -19,7 +20,8 @@ struct TextAndTranslationSettingsView: View {
 
             SettingGroup(title: "Text Recognition") {
                 SettingCard {
-                    SettingRow(label: "Keep Line Breaks", sublabel: "Preserve original line structure") {
+                    OCREngineSettingRows(engine: $viewModel.ocrEngine, library: modelLibrary)
+                    SettingRow(label: "Keep Line Breaks", sublabel: "Preserve original line structure", showDivider: true) {
                         Toggle("", isOn: $viewModel.ocrKeepLineBreaks)
                             .toggleStyle(.switch)
                             .controlSize(.small)

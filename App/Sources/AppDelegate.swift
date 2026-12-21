@@ -20,8 +20,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var recordingCoordinator: RecordingCoordinator?
     let desktopIconsCover = DesktopIconsCover()
     private(set) var ocrCoordinator: OCRCoordinator?
-    /// The Ollama client for Capture Text and Capture Table.
+    /// The Ollama client for Capture Text, Capture Table and the model settings.
     let ollamaOCR = OllamaOCR(launcher: OllamaAppLauncher())
+    /// Owned here so a model download continues after the settings window closes.
+    private(set) lazy var ollamaModelLibrary = OllamaModelLibrary(
+        provider: ollamaOCR, isOffline: networkPolicy.isOffline
+    )
     private(set) var translationCoordinator: TranslationCoordinator?
     private(set) var historyCoordinator: HistoryCoordinator?
     private(set) var shareCoordinator: ShareCoordinator?
@@ -78,7 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings: settings,
             permissionManager: permissionManager,
             updateManager: updateManager,
-            networkPolicy: networkPolicy
+            networkPolicy: networkPolicy,
+            modelLibrary: ollamaModelLibrary
         )
         dockPresenceController = DockPresenceController()
         if settings.diagnosticLoggingEnabled {

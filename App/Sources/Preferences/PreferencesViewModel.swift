@@ -765,6 +765,17 @@ final class PreferencesViewModel {
     }
 
     // MARK: OCR
+    var ocrEngine: OCREngine {
+        get {
+            access(keyPath: \.ocrEngine)
+            return settings.ocrEngine
+        }
+        set {
+            withMutation(keyPath: \.ocrEngine) {
+                settings.ocrEngine = newValue
+            }
+        }
+    }
     var ocrKeepLineBreaks: Bool {
         get {
             access(keyPath: \.ocrKeepLineBreaks)
