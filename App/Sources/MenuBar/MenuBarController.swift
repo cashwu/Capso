@@ -219,6 +219,10 @@ final class MenuBarController: NSObject {
         captureText.setShortcut(for: .captureText)
         menu.addItem(captureText)
 
+        let captureTable = menuItem(String(localized: "Capture Table"), action: #selector(captureTable))
+        captureTable.setShortcut(for: .captureTable)
+        menu.addItem(captureTable)
+
         let captureAndTranslate = menuItem(String(localized: "Capture & Translate"), action: #selector(self.captureAndTranslate))
         captureAndTranslate.setShortcut(for: .captureAndTranslate)
         menu.addItem(captureAndTranslate)
@@ -390,6 +394,12 @@ final class MenuBarController: NSObject {
         ocrCoordinator.startInstantOCR()
     }
 
+    @objc private func captureTable() {
+        if #available(macOS 26, *) {
+            ocrCoordinator.startTableOCR()
+        }
+    }
+
     @objc private func captureAndTranslate() {
         translationCoordinator.startCaptureAndTranslate()
     }
@@ -480,6 +490,10 @@ extension MenuBarController: NSMenuDelegate {
             case #selector(pinFromClipboard): item.setShortcut(for: .pinFromClipboard)
             case #selector(editClipboardImage): item.setShortcut(for: .editClipboardImage)
             case #selector(captureText): item.setShortcut(for: .captureText)
+            case #selector(captureTable):
+                // Vision only recognizes table structure from macOS 26.
+                if #unavailable(macOS 26) { item.isHidden = true }
+                item.setShortcut(for: .captureTable)
             case #selector(captureAndTranslate): item.setShortcut(for: .captureAndTranslate)
             case #selector(translateSelectedText): item.setShortcut(for: .translateSelectedText)
             case #selector(translateTypedText): item.setShortcut(for: .translateTypedText)

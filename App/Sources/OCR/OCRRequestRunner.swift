@@ -1,8 +1,7 @@
 // App/Sources/OCR/OCRRequestRunner.swift
 import AppKit
-import OCRKit
 
-/// Runs text captures so that only the latest one reports back, and asks for a
+/// Runs text and table captures so that only the latest one reports back, and asks for a
 /// progress message while that capture is taking long.
 @MainActor
 final class OCRRequestRunner {
@@ -27,11 +26,12 @@ final class OCRRequestRunner {
     /// Calls `completion` at most once, and never after a newer run started.
     /// Progress stays hidden until `capture` finishes, so it can't end up in
     /// the screenshot. The delay still counts from the start of the run.
-    func run(
+    /// Capture Text and Capture Table share one runner, so either replaces the other.
+    func run<Value>(
         on screen: NSScreen?,
         capture: @escaping @MainActor () async throws -> CGImage,
-        recognize: @escaping @MainActor (CGImage) async throws -> [TextRegion],
-        completion: @escaping (Result<[TextRegion], any Error>) -> Void
+        recognize: @escaping @MainActor (CGImage) async throws -> Value,
+        completion: @escaping (Result<Value, any Error>) -> Void
     ) {
         latestRun += 1
         let run = latestRun
@@ -39,7 +39,7 @@ final class OCRRequestRunner {
         endProgress()
 
         Task {
-            let result: Result<[TextRegion], any Error>
+            let result: Result<Value, any Error>
             do {
                 let image = try await capture()
                 guard run == latestRun else { return }

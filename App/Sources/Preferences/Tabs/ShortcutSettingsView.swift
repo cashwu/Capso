@@ -10,6 +10,8 @@ extension KeyboardShortcuts.Name {
     static let captureFullscreen = Self("captureFullscreen", initial: .init(.two, modifiers: [.option, .shift]))
     static let captureWindow = Self("captureWindow", initial: .init(.three, modifiers: [.option, .shift]))
     static let captureText = Self("captureText", initial: .init(.four, modifiers: [.option, .shift]))
+    /// Unbound by default. Only works on macOS 26 and later.
+    static let captureTable = Self("captureTable")
     /// Keep the existing storage key so current users retain their recording shortcut.
     static let recordScreen = Self("recordScreen", initial: .init(.five, modifiers: [.option, .shift]))
     /// Opt-in to avoid adding another default global shortcut.
@@ -36,7 +38,7 @@ extension KeyboardShortcuts.Name {
     static let togglePins = Self("togglePins")
 
     static let allCapso: [Self] = [
-        .captureAllInOne, .captureArea, .captureFullscreen, .captureWindow, .captureText, .recordScreen,
+        .captureAllInOne, .captureArea, .captureFullscreen, .captureWindow, .captureText, .captureTable, .recordScreen,
         .recordFullscreen, .captureScrolling, .captureAreaToClipboard, .captureAreaAndShare,
         .captureAreaAndAnnotate, .captureAreaAndPin, .pinFromClipboard, .editClipboardImage, .screenshotHistory,
         .captureAndTranslate, .translateSelectedText, .translateTypedText, .selfTimerCapture, .captureLastArea, .togglePins,
@@ -107,6 +109,9 @@ struct ShortcutSettingsView: View {
                     shortcutRow("Capture Fullscreen", name: .captureFullscreen, showDivider: true)
                     shortcutRow("Capture Window", name: .captureWindow, showDivider: true)
                     shortcutRow("Capture Text (OCR)", name: .captureText, showDivider: true)
+                    if #available(macOS 26, *) {
+                        shortcutRow("Capture Table", name: .captureTable, showDivider: true)
+                    }
                     shortcutRow("Scrolling Capture", name: .captureScrolling, showDivider: true)
                     shortcutRow("Self-Timer", name: .selfTimerCapture, showDivider: true)
                     shortcutRow("Capture Area to Clipboard", name: .captureAreaToClipboard, showDivider: true)

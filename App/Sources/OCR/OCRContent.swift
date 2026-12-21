@@ -8,20 +8,28 @@ enum OCRContent {
     /// - Parameter primaryLanguage: The user's primary OCR language; `nil` lets Vision detect it.
     static func recognize(image: CGImage, detectURLs: Bool, primaryLanguage: String?) async throws -> [TextRegion] {
         async let detectedCodes = try? BarcodeRecognizer.detectQRCodes(in: image)
-        // Asking Vision for its language list is skipped for automatic
-        // detection, where the answer can't change the result.
-        let languages = primaryLanguage == nil ? nil : TextRecognizer.recognitionLanguages(
-            primary: primaryLanguage,
-            supported: TextRecognizer.supportedLanguages
-        )
         let text: [TextRegion]
         do {
-            text = try await OCRProcessFallback.recognize(image: image, languages: languages, detectURLs: detectURLs)
+            text = try await OCRProcessFallback.recognize(
+                image: image,
+                languages: recognitionLanguages(primary: primaryLanguage),
+                detectURLs: detectURLs
+            )
         } catch {
             guard let codes = await detectedCodes, !codes.isEmpty else { throw error }
             return merge(text: [], codes: codes)
         }
         return cleaned(merge(text: text, codes: await detectedCodes ?? []), primaryLanguage: primaryLanguage)
+    }
+
+    /// Languages for Vision, shared by Capture Text and Capture Table; `nil` lets Vision detect them.
+    static func recognitionLanguages(primary: String?) -> [String]? {
+        // Asking Vision for its language list is skipped for automatic
+        // detection, where the answer can't change the result.
+        primary == nil ? nil : TextRecognizer.recognitionLanguages(
+            primary: primary,
+            supported: TextRecognizer.supportedLanguages
+        )
     }
 
     /// Text first, then one region per distinct payload. Text "read" from the modules

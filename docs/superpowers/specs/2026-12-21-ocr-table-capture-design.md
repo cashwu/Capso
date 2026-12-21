@@ -48,7 +48,7 @@
 - **R1 觸發**：選單在「擷取文字（OCR）」下方加入「擷取表格」。快捷鍵 `captureTable` 預設不設定，在設定的快捷鍵頁可以錄製，選單打開時顯示目前的快捷鍵。macOS 26 以前的系統隱藏選單項目（`isHidden`），快捷鍵不作用，快捷鍵頁也不顯示這一列。
 - **R2 框選**：和 Instant OCR 相同：第一次使用時先顯示 OCR 的介紹視窗（`ocrOnboardingShown`），框選畫面相同，按 Esc 取消時不顯示提示、不改剪貼簿。
 - **R3 辨識語言**：和擷取文字相同，由 `TextRecognizer.recognitionLanguages(primary:supported:)` 以文字辨識的支援清單計算。`nil` 時讓 Vision 自動偵測；否則把每個代碼轉成 `Locale.Language` 交給 `textRecognitionOptions.recognitionLanguages`，並關閉自動偵測。Vision 不接受這組語言而丟出錯誤時，依 R10 顯示錯誤。
-- **R4 進度與最新一次**：和擷取文字共用同一個 `OCRRequestRunner`：0.5 秒後仍沒有結果就顯示「正在辨識文字…」；新的擷取文字或擷取表格開始時，丟棄前一次的結果。
+- **R4 進度與最新一次**：和擷取文字共用同一個 `OCRRequestRunner`：0.5 秒後仍沒有結果就顯示「正在辨識文字…」；新的擷取文字或擷取表格開始時，丟棄前一次的結果。「開始」和擷取文字相同，指完成框選；只開啟框選或按 Esc 取消，不影響前一次。
 
 **轉換成 Markdown**
 
@@ -75,6 +75,7 @@
 | OCRKit `TableRecognizer`（新增，新檔案，macOS 26） | 呼叫 `RecognizeDocumentsRequest`，把結果轉成 `[RecognizedTable]`。建立請求的部分抽成 internal 的 `request(languages:)`，供測試檢查語言設定 |
 | OCRKit `MarkdownTable`（新增，新檔案） | R5–R9 的轉換，純函式 |
 | App `OCRRequestRunner` | `run` 改成泛型，結果型別由呼叫端決定。這是本 fork 新增的檔案，不影響上游 |
+| App `OCRContent` | 新增 `recognitionLanguages(primary:)`，擷取文字與擷取表格共用 R3 的辨識語言計算 |
 | App `OCRCoordinator` | 新增 `startTableOCR()`，和 Instant OCR 共用框選與同一個 `runner`；新增 `deliverTable(_:to:)`，把轉換結果寫進剪貼簿並回傳要顯示的提示 |
 | App `KeyboardShortcuts.Name.captureTable` | 新增名稱，預設不設定；加入 `allCapso` |
 | App `AppDelegate` | 註冊快捷鍵（macOS 26 以後才呼叫 `startTableOCR`） |

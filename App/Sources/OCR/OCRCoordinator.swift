@@ -28,25 +28,32 @@ final class OCRCoordinator {
     // MARK: - Instant OCR
 
     func startInstantOCR() {
-        if !settings.ocrOnboardingShown {
-            showOnboarding { [weak self] in
-                self?.beginInstantOCRFlow()
-            }
-        } else {
-            beginInstantOCRFlow()
+        startAreaOCR { [weak self] rect, screen in
+            self?.performInstantOCR(rect: rect, screen: screen)
         }
     }
 
-    private func beginInstantOCRFlow() {
+    /// Instant OCR and Capture Table share the onboarding and the area selection.
+    private func startAreaOCR(perform: @escaping (CGRect, NSScreen) -> Void) {
+        if !settings.ocrOnboardingShown {
+            showOnboarding { [weak self] in
+                self?.beginAreaOCRFlow(perform: perform)
+            }
+        } else {
+            beginAreaOCRFlow(perform: perform)
+        }
+    }
+
+    private func beginAreaOCRFlow(perform: @escaping (CGRect, NSScreen) -> Void) {
         // Defer one run loop turn so the triggering event (menu click / global
         // hotkey) fully settles before the overlay becomes key — without the
         // previous fixed 150 ms wait on every invocation.
         DispatchQueue.main.async { [weak self] in
-            self?.showOverlayForOCR()
+            self?.showOverlayForOCR(perform: perform)
         }
     }
 
-    private func showOverlayForOCR() {
+    private func showOverlayForOCR(perform: @escaping (CGRect, NSScreen) -> Void) {
         dismissOverlay()
         for screen in NSScreen.screens {
             let overlay = CaptureOverlayWindow(
@@ -57,7 +64,7 @@ final class OCRCoordinator {
             )
             overlay.onAreaSelected = { [weak self] rect, screen in
                 self?.dismissOverlay()
-                self?.performInstantOCR(rect: rect, screen: screen)
+                perform(rect, screen)
             }
             overlay.onCancelled = { [weak self] in
                 self?.dismissOverlay()
@@ -68,21 +75,9 @@ final class OCRCoordinator {
     }
 
     private func performInstantOCR(rect: CGRect, screen: NSScreen) {
-        let screenFrame = screen.frame
-        // rect is already in view-local coords (0..screenWidth, 0..screenHeight, bottom-left origin)
-        // Only flip Y for ScreenCaptureKit (top-left origin)
-        let screenRect = CGRect(
-            x: rect.origin.x,
-            y: screenFrame.height - rect.origin.y - rect.height,
-            width: rect.width,
-            height: rect.height
-        )
-        let displayID = screen.displayID
         let primaryLanguage = settings.ocrPrimaryLanguage
 
-        runner.run(on: screen, capture: {
-            try await ScreenCaptureManager.captureArea(rect: screenRect, displayID: displayID).image
-        }, recognize: { image in
+        runner.run(on: screen, capture: Self.areaCapture(rect: rect, screen: screen), recognize: { image in
             try await OCRContent.recognize(image: image, detectURLs: false, primaryLanguage: primaryLanguage)
         }, completion: { [self] result in
             switch result {
@@ -106,6 +101,67 @@ final class OCRCoordinator {
                 showToast("OCR: \(error.localizedDescription)", icon: "xmark.circle.fill", iconColor: .systemRed, screen: screen)
             }
         })
+    }
+
+    private static func areaCapture(rect: CGRect, screen: NSScreen) -> @MainActor () async throws -> CGImage {
+        let screenFrame = screen.frame
+        // rect is already in view-local coords (0..screenWidth, 0..screenHeight, bottom-left origin)
+        // Only flip Y for ScreenCaptureKit (top-left origin)
+        let screenRect = CGRect(
+            x: rect.origin.x,
+            y: screenFrame.height - rect.origin.y - rect.height,
+            width: rect.width,
+            height: rect.height
+        )
+        let displayID = screen.displayID
+        return {
+            try await ScreenCaptureManager.captureArea(rect: screenRect, displayID: displayID).image
+        }
+    }
+
+    // MARK: - Capture Table
+
+    enum TableDelivery: Equatable { case copied, noTable }
+
+    @available(macOS 26, *)
+    func startTableOCR() {
+        startAreaOCR { [weak self] rect, screen in
+            self?.performTableOCR(rect: rect, screen: screen)
+        }
+    }
+
+    @available(macOS 26, *)
+    private func performTableOCR(rect: CGRect, screen: NSScreen) {
+        let primaryLanguage = settings.ocrPrimaryLanguage
+
+        runner.run(on: screen, capture: Self.areaCapture(rect: rect, screen: screen), recognize: { image -> String? in
+            let tables = try await TableRecognizer.recognize(
+                image: image,
+                languages: OCRContent.recognitionLanguages(primary: primaryLanguage)
+            )
+            return MarkdownTable.format(tables, primaryLanguage: primaryLanguage)
+        }, completion: { [self] result in
+            switch result {
+            case .success(let markdown):
+                switch Self.deliverTable(markdown, to: .general) {
+                case .copied:
+                    showToast(String(localized: "Copied table"), screen: screen)
+                case .noTable:
+                    showToast(String(localized: "No table detected"), icon: "info.circle.fill", iconColor: .systemYellow, screen: screen)
+                }
+            case .failure(let error):
+                logger.error("Table OCR failed: \(error.localizedDescription, privacy: .public)")
+                showToast("OCR: \(error.localizedDescription)", icon: "xmark.circle.fill", iconColor: .systemRed, screen: screen)
+            }
+        })
+    }
+
+    /// Replaces the clipboard with the Markdown; leaves it alone when there is no table.
+    static func deliverTable(_ markdown: String?, to pasteboard: NSPasteboard) -> TableDelivery {
+        guard let markdown else { return .noTable }
+        pasteboard.clearContents()
+        pasteboard.setString(markdown, forType: .string)
+        return .copied
     }
 
     // MARK: - Visual OCR

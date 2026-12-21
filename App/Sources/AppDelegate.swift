@@ -167,6 +167,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyboardShortcuts.onKeyDown(for: .captureText) { [weak self] in
             self?.ocrCoordinator?.startInstantOCR()
         }
+        if #available(macOS 26, *) {
+            KeyboardShortcuts.onKeyDown(for: .captureTable) { [weak self] in
+                self?.ocrCoordinator?.startTableOCR()
+            }
+        }
         KeyboardShortcuts.onKeyDown(for: .recordScreen) { [weak self] in
             self?.recordingCoordinator?.startRecordingFlow()
         }

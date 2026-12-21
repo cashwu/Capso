@@ -15,18 +15,18 @@
   - 驗收：R5–R9、E2–E7、E14
   - 驗證層級：`OCRKit` 測試。E2–E7 對 `MarkdownTable` 用手寫的 `RecognizedTable`，不依賴 Vision。E14 檢查 `request(languages:)` 的設定。`TableRecognizer.recognize` 以真實 Vision 測一個程式畫出的 2×2 格線表格，只驗證欄列數與文字；`swift test` 是新的程式身分，第一次約 1 分半（P3），遇到 `e5rtError` 時依 tdd.md 重跑並在回報說明。測試函式加上 `@available(macOS 26, *)`
 
-- [ ] **T2** App 的擷取表格流程
-  - 狀態：未開始；必要
+- [x] **T2** App 的擷取表格流程
+  - 狀態：完成（2026-12-21）；必要
   - 範圍：
-    - [ ] `OCRRequestRunner.run` 改成泛型，Instant OCR、Visual OCR 改用新版
-    - [ ] `OCRCoordinator.startTableOCR()` 與 `deliverTable(_:to:)`；辨識語言依 R3 由主要語言計算
-    - [ ] `KeyboardShortcuts.Name.captureTable` 加入 `allCapso`；選單項目與 `menuWillOpen` 的刷新、快捷鍵設定列、全域快捷鍵（R1）
-    - [ ] `Localizable.xcstrings` 新增 3 個字串並補齊所有語言；提示一律用 `String(localized:)`
+    - [x] `OCRRequestRunner.run` 改成泛型，Instant OCR、Visual OCR 改用新版
+    - [x] `OCRCoordinator.startTableOCR()` 與 `deliverTable(_:to:)`；辨識語言依 R3 由主要語言計算
+    - [x] `KeyboardShortcuts.Name.captureTable` 加入 `allCapso`；選單項目與 `menuWillOpen` 的刷新、快捷鍵設定列、全域快捷鍵（R1）
+    - [x] `Localizable.xcstrings` 新增 3 個字串並補齊所有語言；提示一律用 `String(localized:)`
   - 不含：Visual OCR 表格、URL 自動化動作、helper 重試
   - 介面變更：設計第 4 節的 `OCRRequestRunner`、`OCRCoordinator`、`KeyboardShortcuts.Name.captureTable`、`AppDelegate`、`MenuBarController`、`ShortcutSettingsView`
   - 依賴：T1
   - 驗收：R3、R4、R9–R11、E6（App 部分）、E8、E9；R1、R2 的程式在這裡完成，行為由 T3 的 E10、E11 驗證
-  - 驗證層級：`CapsoTests`。E8、E9 用 `OCRRequestRunner` 的可控制替身，結果型別是 Markdown 字串；既有的 runner 測試都要通過。`deliverTable` 以自建名稱的 `NSPasteboard` 驗證 R9、R10。`startTableOCR` 和 Instant OCR 共用同一個 `runner`、走同一個介紹視窗入口，由 review 確認（使用者的介紹視窗早已看過，實機看不到）；選單與快捷鍵由 T3 實機確認
+  - 驗證層級：`CapsoTests`。E8、E9 用 `OCRRequestRunner` 的可控制替身，結果型別是 Markdown 字串；既有的 runner 測試都要通過。E9 的提示文字與剪貼簿不變、R3 的語言接線（`startTableOCR` 把主要語言交給 `TableRecognizer`）由 review 確認，語言接線另由 T3 的 E1 實機驗到。`deliverTable` 以自建名稱的 `NSPasteboard` 驗證 R9、R10。`startTableOCR` 和 Instant OCR 共用同一個 `runner`、走同一個介紹視窗入口，由 review 確認（使用者的介紹視窗早已看過，實機看不到）；選單與快捷鍵由 T3 實機確認
 
 - [ ] **T3** 安裝並實機驗收
   - 狀態：未開始；必要

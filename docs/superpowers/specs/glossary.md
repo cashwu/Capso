@@ -18,7 +18,7 @@
 | helper | `OCRProcessFallback` 在 Vision 失敗後啟動的另一個 Capso 程序 | `--capso-ocr-helper` | 不用於預熱 |
 | 進度提示 | 辨識超過 0.5 秒時顯示的 toast | `ToastWindow.showProgress`（建立視窗）、`OCRRequestRunner`（決定何時顯示） | 文字為「正在辨識文字…」 |
 | 只採用最新一次 | 新的擷取開始後，丟棄前一次的結果 | `OCRRequestRunner.run` | |
-| 主要語言 | 使用者在設定指定的辨識語言，「自動」表示由 Vision 自動偵測 | `ocrPrimaryLanguage` | 只套用在擷取文字 |
+| 主要語言 | 使用者在設定指定的辨識語言，「自動」表示由 Vision 自動偵測 | `ocrPrimaryLanguage` | 套用在擷取文字與擷取表格 |
 | 辨識語言 | 交給 Vision 的語言清單：主要語言加上英文；主要語言是英文時只有英文 | `TextRecognizer.recognitionLanguages(primary:supported:)` | 主要語言是「自動」時為 `nil` |
 | 半形還原 | 把緊鄰英數、不靠中日韓字元的全形符號換成半形 | `HalfwidthRestorer` | 由 `RecognizedTextCleanup` 呼叫 |
 | 繁體化 | 把辨識結果中的簡體字換成繁體字形，不換用語 | `SimplifiedConverter` | 移植自 Glyphnip；只在主要語言是繁體中文時套用 |
