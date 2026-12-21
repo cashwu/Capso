@@ -1,6 +1,6 @@
 # 擷取文字首次等待：設計
 
-任務見 [task 文件](../plans/2026-12-20-ocr-first-use-wait.md)，用語見[術語表](glossary.md)，測試與驗證見 [tdd.md](../../tdd.md)。程式碼現況以上游 `v1.4.0`（`90ed6fd`）為準。
+任務見 [task 文件](../plans/archive/2026-12-20-ocr-first-use-wait.md)，用語見[術語表](glossary.md)，測試與驗證見 [tdd.md](../../tdd.md)。程式碼現況以上游 `v1.4.0`（`90ed6fd`）為準。
 
 ## 1. 問題與成功條件
 
