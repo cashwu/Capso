@@ -63,7 +63,7 @@
     - 程式放在哪個 package 由 Claude 在設計中提出
 
 - [x] **T5** PaddleOCR-VL 表格引擎（視 T4 決定）
-  - 狀態：改由新計畫承接（2026-12-21）：設計見 [PaddleOCR-VL 辨識引擎設計](../../specs/2026-12-21-ocr-paddle-engine-design.md)，實作 task 見 [PaddleOCR-VL 辨識引擎 task 文件](../2026-12-21-ocr-paddle-engine.md)。下方範圍的決定都寫在該設計；本 task 不再有實作
+  - 狀態：改由新計畫承接（2026-12-21）：設計見 [PaddleOCR-VL 辨識引擎設計](../../specs/2026-12-21-ocr-paddle-engine-design.md)，實作 task 見 [PaddleOCR-VL 辨識引擎 task 文件](2026-12-21-ocr-paddle-engine.md)。下方範圍的決定都寫在該設計；本 task 不再有實作
   - 範圍：
     - [x] 先寫設計並取得使用者確認。至少要決定：
       - 和 Vision 的關係：取代、在設定中切換，或 Vision 沒有偵測到表格時才改用

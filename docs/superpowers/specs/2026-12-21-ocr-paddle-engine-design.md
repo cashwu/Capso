@@ -1,6 +1,6 @@
 # PaddleOCR-VL 辨識引擎：設計
 
-任務見 [task 文件](../plans/2026-12-21-ocr-paddle-engine.md)，用語見[術語表](glossary.md)，測試與驗證見 [tdd.md](../../tdd.md)。程式碼現況以 `62dd5d7` 為準。這份設計承接[擷取表格的 task 文件](../plans/archive/2026-12-21-ocr-table-capture.md) T5；做法參考 Glyphnip（`~/Github/Glyphnip/docs/plan.md`，以下以「Glyphnip R<n>／P<n>」引用）。其他設計以「擷取表格設計」「文字準確度設計」「首次等待設計」稱呼。
+任務見 [task 文件](../plans/archive/2026-12-21-ocr-paddle-engine.md)，用語見[術語表](glossary.md)，測試與驗證見 [tdd.md](../../tdd.md)。程式碼現況以 `62dd5d7` 為準。這份設計承接[擷取表格的 task 文件](../plans/archive/2026-12-21-ocr-table-capture.md) T5；做法參考 Glyphnip（`~/Github/Glyphnip/docs/plan.md`，以下以「Glyphnip R<n>／P<n>」引用）。其他設計以「擷取表格設計」「文字準確度設計」「首次等待設計」稱呼。
 
 ## 1. 問題與成功條件
 
@@ -12,7 +12,7 @@ Capso 的擷取文字與擷取表格用 Vision。等寬字型的英文、中英�
 2. 用 PaddleOCR-VL 時，T4 兩個案例的表格內容和 Glyphnip 相同，再經 Capso 的整理（繁體化等，E2、E3）。
 3. Ollama 沒開時自動啟動；沒裝 Ollama 或缺模型時提示並打開設定頁，不自動改用 Vision。設定頁可以下載模型、看進度、取消。
 4. 截圖只送到本機 `127.0.0.1:11434`。
-5. 速度：模型已載入時，一般表格約 1 秒內，大表格可到 2 秒；模型未載入的第一次約 3 秒；Ollama 未啟動時另加啟動時間（P2、P4、P6）。擷取表格設計的 E12（1 秒內）只適用 Vision。
+5. 速度：每次擷取約 3–4 秒，模型未載入的第一次也差不多；Ollama 未啟動時另加啟動時間（P2、P4、P6）。T4 實機量到約 3 秒，比 P4、P6 慢：探針中同一張圖第二次送只要 0.6 秒，第一次 2.5–3 秒，P4、P6 可能量到快取後的時間，而實際每次擷取都是新圖（2026-12-21，使用者選定改成這個預期）。擷取表格設計的 E12（1 秒內）只適用 Vision。
 
 ## 2. 不做清單
 
@@ -198,7 +198,7 @@ static func opensSettings(_ notice: OCRNotice, overlayOpen: Bool) -> Bool   // R
 | # | 前提與操作 | 預期 |
 |---|---|---|
 | E1 | 引擎 PaddleOCR-VL、保留換行開啟，Instant OCR，模型輸出 `第一行\r\n\n  第二行  \n` | 剪貼簿 `第一行\n第二行`；Glyphnip `text.png` 實際辨識時得到 P1 的三行；`blank.png` 文字模式得到空結果、不是重複輸出（P5） |
-| E2 | 引擎 PaddleOCR-VL、主要語言 `zh-Hant`，擷取表格 `table-shot.png`（T4 案例 1） | 和 P3 的輸出轉成的 Markdown 相同：5 欄 5 列，表頭「（空）、錯字（共 529 字）、每次耗時、記憶體、換行」，含 `用 Spotting: 提示詞時全對` |
+| E2 | 引擎 PaddleOCR-VL、主要語言 `zh-Hant`，擷取表格 `table-shot.png`（T4 案例 1） | 和 P3 的輸出轉成的 Markdown 內容相同：5 欄 5 列，表頭「（空）、錯字（共 529 字）、每次耗時、記憶體、換行」，含 `用 Spotting: 提示詞時全對`；CJK 與數字之間、格內換行處的空格依截圖大小可能沒有（模型的輸出，T4 實機，使用者決定算通過） |
 | E3 | 同上，擷取表格 `ci-shot.png`（T4 案例 2） | 10 列 2 欄，`clippy`、`cargo`、`gitleaks` 正確；表頭「結果」（模型輸出「结果」，經繁體化） |
 | E4 | OTSL `<fcel>名稱<fcel>數量<nl><fcel>蘋果<fcel>3<nl>` | 和擷取表格設計 E2 的 Markdown 相同 |
 | E5 | OTSL `<fcel>項目<fcel>成本<lcel><nl><ucel><fcel>一月<fcel>二月<nl>` | 和擷取表格設計 E3 相同：第一列「項目、成本、空」，第二列「空、一月、二月」 |
@@ -217,7 +217,7 @@ static func opensSettings(_ notice: OCRNotice, overlayOpen: Bool) -> Bool   // R
 | E18 | 引擎 PaddleOCR-VL，Visual OCR | 用 Vision，沒有連 Ollama |
 | E19 | 引擎 PaddleOCR-VL，Instant OCR，模型輸出 `ABC`，QR 碼內容 `https://x.test`，QR 碼在圖左上角 | 剪貼簿 `ABC` 加上 `https://x.test`（以保留換行的分隔連接）；文字不因 QR 碼位置被丟掉 |
 | E20 | 設定頁：Ollama 沒回應／缺模型／下載中取消再下載／下載完成／離線模式 | 依序顯示「無法確認」與「啟動 Ollama」「下載 Ollama」、「下載」、從已下載的進度接續、「已安裝」、「下載」停用並說明 |
-| E21 | 實機：開 Capso 後第一次擷取表格（模型未載入）與之後的擷取 | 第一次約 3 秒內，之後一般表格約 1 秒、大表格 2 秒內 |
+| E21 | 實機：開 Capso 後第一次擷取表格（模型未載入）與之後的擷取 | 第一次與之後都約 3–4 秒（新圖每次都要重新編碼；同一張圖重送約 0.6 秒，不代表實際擷取） |
 
 ## 6. 探針結果與待驗證
 
@@ -238,5 +238,6 @@ Glyphnip 的 P5、P7、P8、P10、P12、P13（空白圖在表格模式重複、4
 
 - 合併儲存格的實際輸出：已驗證（T1，2026-12-21）。`OllamaRealTests` 以自製的跨欄表頭圖辨識，表頭得到「Name、Score、空」，符合 R4 與擷取表格設計 R6；Glyphnip 的真實輸出 `merged-paddle.txt` 也以 `<lcel>`、`<ucel>` 佔位，轉換結果相同（OCRKit 測試 `realMergedCellOutputKeepsEveryColumn_R4`）。
 - 自建 app 連 `http://127.0.0.1:11434` 是否受 ATS 阻擋：Capso 沒有沙盒、有 `network.client`，Glyphnip P2 在 app bundle 內實測可連；T2 的 `CapsoTests` 真實 Ollama 測試在 app 內執行即可確認。
+- 表格結構偶爾出錯：T4 實機第二次擷取 `table-shot.png` 得到 4 欄，第 1、2 欄合併（如 `PaddleOCR-VL01.5`）；原圖放大 2 倍送兩次都對，未存下實際截圖，無法重現。接受為已知限制（使用者決定，2026-12-21）；之後要處理時再研究縮小截圖，或各列欄數不一致時提示結果可能不完整。
 - 單欄過濾擋不住所有誤判：Glyphnip P14 觀察到模型也會把一般段落標成兩欄表格，這種情況會被當成表格複製。接受；實機遇到時再決定是否加規則。
 - R13 的「Ollama 一次處理一個請求」依 Ollama 的預設（`OLLAMA_NUM_PARALLEL`）；取消在平行處理時一樣成立，只是理由變弱。
