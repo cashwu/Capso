@@ -1,6 +1,6 @@
 # 擷取表格：設計
 
-任務見 [task 文件](../plans/2026-12-21-ocr-table-capture.md)，用語見[術語表](glossary.md)，測試與驗證見 [tdd.md](../../tdd.md)。程式碼現況以 `c88c917` 為準，擷取文字的語言與整理規則見[擷取文字的準確度](2026-12-21-ocr-text-accuracy-design.md)（以下稱「文字準確度設計」）。
+任務見 [task 文件](../plans/archive/2026-12-21-ocr-table-capture.md)，用語見[術語表](glossary.md)，測試與驗證見 [tdd.md](../../tdd.md)。程式碼現況以 `c88c917` 為準，擷取文字的語言與整理規則見[擷取文字的準確度](2026-12-21-ocr-text-accuracy-design.md)（以下稱「文字準確度設計」）。
 
 ## 1. 問題與成功條件
 
