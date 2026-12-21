@@ -29,12 +29,12 @@
   - 驗收：R7、R9、R10、E7–E10、E8a
   - 驗證層級：`OCRKit` 測試新增 E7–E9、E8a。`CapsoTests` 對 `OCRContent.cleaned` 驗證 E10：輸入含全形字元的 QR 碼區域與一般文字區域，只有後者被整理。E13 由 T4 實機驗收
 
-- [ ] **T3** 繁體化
-  - 狀態：未開始；必要
+- [x] **T3** 繁體化
+  - 狀態：已完成；必要。2026-12-21 `OCRKit` 測試（XCTest 30 個、Swift Testing 26 個）與 `CapsoTests`（564 個）全部通過；E10 的簡體字案例先在空殼上以預期原因失敗
   - 範圍：
-    - [ ] 由 Glyphnip `Sources/GlyphnipCore/SimplifiedConverter.swift` 移植 `SimplifiedConverter`，放在 OCRKit（新檔案）
-    - [ ] 以 Swift Testing 移植 Glyphnip `OutputFormatterTests` 裡繁體化的全部案例，包含固定清單逐字轉換與「繁體也使用的字不變」；Glyphnip 的 E5、E6 對應本設計的 E11、E12
-    - [ ] `RecognizedTextCleanup.clean` 在主要語言是 `zh-Hant` 時套用（R8、R9）
+    - [x] 由 Glyphnip `Sources/GlyphnipCore/SimplifiedConverter.swift` 移植 `SimplifiedConverter`，放在 OCRKit（新檔案）
+    - [x] 以 Swift Testing 移植 Glyphnip `OutputFormatterTests` 裡繁體化的全部案例，包含固定清單逐字轉換與「繁體也使用的字不變」；Glyphnip 的 E5、E6 對應本設計的 E11、E12
+    - [x] `RecognizedTextCleanup.clean` 在主要語言是 `zh-Hant` 時套用（R8、R9）
   - 不含：換用語、繁體化開關
   - 介面變更：無新增公開介面
   - 依賴：T1（主要語言）、T2（`RecognizedTextCleanup`）

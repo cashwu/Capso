@@ -6,7 +6,10 @@ public enum RecognizedTextCleanup {
     /// Cleans one recognized line.
     /// - Parameter primaryLanguage: The user's primary OCR language, `nil` for automatic.
     public static func clean(_ text: String, primaryLanguage: String?) -> String {
-        HalfwidthRestorer.restore(text)
+        let restored = HalfwidthRestorer.restore(text)
+        // Only verified on Traditional Chinese text, so other traditional
+        // scripts such as yue-Hant are left alone.
+        return primaryLanguage == "zh-Hant" ? SimplifiedConverter.traditional(restored) : restored
     }
 }
 

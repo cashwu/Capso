@@ -46,4 +46,17 @@ final class OCRContentTests: XCTestCase {
         XCTAssertEqual(cleaned[0].confidence, 0.5)
         XCTAssertTrue(cleaned[0].isURL)
     }
+
+    func testCleanedConvertsSimplifiedTextButLeavesQRPayloads_E10() {
+        let printed = text("复制 数据", .zero)
+        let payload = code("复制 数据")
+        XCTAssertEqual(
+            OCRContent.cleaned([printed, payload], primaryLanguage: "zh-Hant").map(\.text),
+            ["複製 數據", "复制 数据"]
+        )
+        XCTAssertEqual(
+            OCRContent.cleaned([printed, payload], primaryLanguage: nil).map(\.text),
+            ["复制 数据", "复制 数据"]
+        )
+    }
 }
