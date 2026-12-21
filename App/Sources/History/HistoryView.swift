@@ -5,7 +5,7 @@ import HistoryKit
 
 struct HistoryView: View {
     let coordinator: HistoryCoordinator
-    var onQuickLook: ([URL]) -> Void = { _ in }
+    let quickLook: HistoryQuickLook
 
     @State private var selection: Set<UUID> = []
     @State private var anchorID: UUID?
@@ -79,7 +79,7 @@ struct HistoryView: View {
                 HistoryCollectionDetailView(
                     collection: activeCollection,
                     coordinator: coordinator,
-                    onQuickLook: onQuickLook
+                    quickLook: quickLook
                 )
             } else {
                 mainBrowserView
@@ -129,13 +129,18 @@ struct HistoryView: View {
                     .focused($isGridFocused)
                     .focusEffectDisabled()
                     .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+                        // An open preview moves on from what it shows; without Shift that leaves a multiple selection.
+                        if quickLook.isOpen, let previewID { anchorID = previewID }
                         moveSelection(press.key, extending: press.modifiers.contains(.shift))
                         if let anchorID { proxy.scrollTo(anchorID) }
                         return .handled
                     }
                     .onKeyPress(.space) {
-                        onQuickLook(selectedEntries.compactMap { coordinator.fullImageURL(for: $0) })
+                        quickLook.toggle(previewID.flatMap(previewURL))
                         return .handled
+                    }
+                    .onKeyPress(.escape) {
+                        quickLook.close() ? .handled : .ignored
                     }
                     // The Mac backspace key sends U+007F, not `.delete` (U+0008).
                     .onKeyPress(keys: [.delete, .deleteForward, KeyEquivalent("\u{7F}")]) { _ in
@@ -149,6 +154,7 @@ struct HistoryView: View {
             Divider()
             statusBar
         }
+        .followSelection({ previewID }, in: quickLook, url: previewURL)
         .overlay {
             if isDropTargeted {
                 RoundedRectangle(cornerRadius: 10)
@@ -431,6 +437,14 @@ extension HistoryView {
 
     private var selectedEntries: [HistoryEntry] {
         coordinator.entries.filter { selection.contains($0.id) }
+    }
+
+    private var previewID: UUID? {
+        HistoryQuickLook.previewID(selection: selection, anchorID: anchorID, entries: coordinator.entries)
+    }
+
+    private func previewURL(_ id: UUID) -> URL? {
+        coordinator.entries.first { $0.id == id }.flatMap(coordinator.fullImageURL)
     }
 
     private func updateColumns(_ width: CGFloat) {

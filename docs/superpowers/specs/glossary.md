@@ -22,6 +22,6 @@
 | PDF 集合卡片 | 歷史視窗中代表一個 PDF 集合的卡片 | `HistoryCollectionCard` | 打開後的每一頁是項目卡片 |
 | 資訊列 | 卡片圖片下方顯示名稱、時間與尺寸（或頁數）的區域 | `HistoryCardFooter` 的 `info` | |
 | 工具列 | 游標在卡片上時，取代資訊列的一排操作圖示 | `HistoryCardFooter` 的 `toolbar`、`HistoryItemActions`、`HistoryToolbarCell`（一格） | 和歷史視窗的頂列（`HistoryFilterBar`）、截圖卡片的工具列（`QuickAccessView.toolbar`）不同 |
-| 預覽 | 在截圖歷史按空白鍵開啟的 macOS Quick Look 視窗 | `HistoryQuickLookPanel`、`QLPreviewPanel` | 尚未實作（`HistoryQuickLookPanel`）。不指錄影完成後的 `RecordingPreviewWindow` |
-| 預覽項目 | 預覽目前要顯示的那一個歷史項目 | `HistoryQuickLook.previewID` | 尚未實作 |
+| 預覽 | 在截圖歷史按空白鍵開啟的 macOS Quick Look 視窗 | `HistoryQuickLook`、`HistoryQuickLookPanel`、`QLPreviewPanel` | 一次只顯示一個項目。不指錄影完成後的 `RecordingPreviewWindow` |
+| 預覽項目 | 預覽目前要顯示的那一個歷史項目 | `HistoryQuickLook.previewID` | |
 | 基準項目 | 縮圖格中方向鍵移動與 ⇧ 選取的起點，通常是最後點選的項目 | `anchorID` | 可能已被 ⌘ 點掉而不在選取中 |

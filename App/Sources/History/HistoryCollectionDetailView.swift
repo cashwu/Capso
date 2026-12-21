@@ -9,7 +9,7 @@ import HistoryKit
 struct HistoryCollectionDetailView: View {
     let collection: HistoryCollectionSummary
     let coordinator: HistoryCoordinator
-    var onQuickLook: ([URL]) -> Void = { _ in }
+    let quickLook: HistoryQuickLook
 
     @State private var selection: Set<UUID> = []
     @State private var anchorID: UUID?
@@ -28,6 +28,14 @@ struct HistoryCollectionDetailView: View {
 
     private var selectedEntries: [HistoryEntry] {
         entries.filter { selection.contains($0.id) }
+    }
+
+    private var previewID: UUID? {
+        HistoryQuickLook.previewID(selection: selection, anchorID: anchorID, entries: entries)
+    }
+
+    private func previewURL(_ id: UUID) -> URL? {
+        entries.first { $0.id == id }.flatMap(coordinator.fullImageURL)
     }
 
     private var insertIndexAfterSelection: Int? {
@@ -86,16 +94,18 @@ struct HistoryCollectionDetailView: View {
                     .focused($isGridFocused)
                     .focusEffectDisabled()
                     .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+                        // An open preview moves on from what it shows; without Shift that leaves a multiple selection.
+                        if quickLook.isOpen, let previewID { anchorID = previewID }
                         moveSelection(press.key, extending: press.modifiers.contains(.shift))
                         if let anchorID { proxy.scrollTo(anchorID) }
                         return .handled
                     }
                     .onKeyPress(.space) {
-                        onQuickLook(selectedEntries.compactMap { coordinator.fullImageURL(for: $0) })
+                        quickLook.toggle(previewID.flatMap(previewURL))
                         return .handled
                     }
                     .onKeyPress(.escape) {
-                        coordinator.closeCollection()
+                        if !quickLook.close() { coordinator.closeCollection() }
                         return .handled
                     }
                     .onKeyPress(keys: [.delete, .deleteForward, KeyEquivalent("\u{7F}")]) { _ in
@@ -111,6 +121,7 @@ struct HistoryCollectionDetailView: View {
             Divider()
             footerBar
         }
+        .followSelection({ previewID }, in: quickLook, url: previewURL)
         .overlay {
             if isExternalDropTargeted {
                 RoundedRectangle(cornerRadius: 10)

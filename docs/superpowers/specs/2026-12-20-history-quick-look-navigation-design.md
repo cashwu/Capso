@@ -1,6 +1,6 @@
 # 歷史預覽換張：設計
 
-任務見 [task 文件](../plans/2026-12-20-history-quick-look-navigation.md)，用語見[術語表](glossary.md)，測試與驗證見 [tdd.md](../../tdd.md)。程式碼現況以 `0df97af` 為準。
+任務見 [task 文件](../plans/archive/2026-12-20-history-quick-look-navigation.md)，用語見[術語表](glossary.md)，測試與驗證見 [tdd.md](../../tdd.md)。程式碼現況以 `0df97af` 為準。
 
 ## 1. 問題與成功條件
 
@@ -43,6 +43,7 @@
   - 歷史視窗關閉、隱藏（包含全域快捷鍵）或縮到 Dock。
 - **R7 空白鍵**：開啟與關閉預覽，和現況相同。沒有預覽項目，或它的原始檔不存在時，不開啟。後者在選取多張時和現況不同：目前會開啟其餘存在的檔案。
 - **R8 其他按鍵**：預覽中方向鍵以外的按鍵仍由預覽自己處理。
+- **R9 歷史視窗的 Esc**：預覽開著時，在歷史視窗按 Esc 只關閉預覽，PDF 集合內頁也不離開集合；預覽沒開時維持原本的行為。原因：在歷史視窗點過縮圖後，按鍵由歷史視窗接收，Esc 送不到預覽（T2 實機回報）。
 
 ## 4. 模組與介面變更
 
@@ -61,6 +62,8 @@ final class HistoryQuickLook {
     var isOpen: Bool { get }
     /// Space: closes an open preview, else opens `url` if there is one.
     func toggle(_ url: URL?)
+    /// Escape in the history window: closes an open preview and returns whether there was one.
+    func close() -> Bool
     /// Shows `url` in an open preview, or closes it when `url` is nil. Does nothing while closed.
     func update(_ url: URL?)
 
@@ -78,9 +81,9 @@ struct HistoryQuickLookPanel {
 }
 
 extension View {
-    /// Keeps an open preview on `previewID`, and closes it when this view goes away.
-    func followSelection(_ previewID: UUID?, in quickLook: HistoryQuickLook,
-                         url: @escaping (UUID) -> URL?) -> some View
+    /// Keeps an open preview on the item `previewID` returns, and closes it when this view goes away.
+    func followSelection(_ previewID: @escaping @MainActor () -> UUID?, in quickLook: HistoryQuickLook,
+                         url: @escaping @MainActor (UUID) -> URL?) -> some View
 }
 ```
 
@@ -94,9 +97,14 @@ moveSelection(press.key, extending: press.modifiers.contains(.shift))
 // 空白鍵
 quickLook.toggle(previewURL)
 
+// Esc：主畫面沒有預覽時不處理；PDF 集合內頁沒有預覽時離開集合
+quickLook.close()
+
 // 畫面最外層的 VStack
-.followSelection(previewID, in: quickLook) { id in /* 該項目的 fullImageURL */ }
+.followSelection({ previewID }, in: quickLook) { id in /* 該項目的 fullImageURL */ }
 ```
+
+`followSelection` 不用 `onChange`：預覽開著時，每次畫面更新都排一次 `update` 到下一輪 run loop，執行時才讀當下的預覽項目，所以 SwiftUI 以較舊的預覽項目重算時也不會套用舊值；`update` 遇到已在預覽的檔案不動作（P7、P8、P9）。預覽關著時不做任何事。不在畫面更新當中直接呼叫，因為那時不能更動預覽視窗。
 
 `followSelection` 掛在 `HistoryView.mainBrowserView` 與 `HistoryCollectionDetailView.body` 各自最外層的 `VStack`：
 
@@ -106,6 +114,8 @@ quickLook.toggle(previewURL)
 - **落選：把選取狀態移到獨立的 model，由視窗直接移動選取**。不必轉送按鍵，但要改寫兩個上游畫面的選取程式碼，合併衝突多。
 - **落選：把整個清單交給預覽，由它自己換張**。← → 由預覽自行處理，不通知 delegate（P3），縮圖格的選取要另外輪詢；↑ ↓ 仍要自己做。
 - **落選：轉送給 `firstResponder.keyDown`**。SwiftUI 收不到（P2）。
+- **落選：`onChange` 或 `.task(id:)` 跟隨預覽項目**。會漏掉變化（P7、P8）。
+- **落選：方向鍵處理中把捲動延到下一輪 run loop**。可避開 P7 的捲動情況，但 P8 與刪除後的漏失仍在，而且要改上游的捲動程式碼。
 - **取捨**：接受依賴「SwiftUI 在非按鍵視窗仍處理 `sendEvent` 送來的按鍵」，這沒有文件保證，換取只改少量上游程式碼並保證規則和縮圖格一致。macOS 更新後若這點失效，E1 的測試會失敗；預覽不再把按鍵交給 delegate 時，只有實機才看得出來。
 
 ### 受影響的消費者
@@ -146,6 +156,7 @@ quickLook.toggle(previewURL)
 | E18 | 點 5，⌘ 點 2，開預覽（顯示 2）；在歷史視窗 ⌘ 點掉 5；按 → | ⌘ 點掉 5 後仍預覽 2；按 → 後預覽 3 |
 | E19 | 選 3、4，預覽項目是 4，4 的原始檔不存在；按空白鍵 | 不開啟預覽 |
 | E20 | 開著預覽，以全域快捷鍵隱藏歷史視窗；關閉歷史視窗；縮到 Dock | 預覽都關閉 |
+| E21 | 開著預覽 3，在歷史視窗點 4 再按 Esc；PDF 集合內頁開著預覽，在歷史視窗按 Esc 兩次 | 前者預覽關閉，只選 4；後者第一次只關閉預覽，第二次離開集合 |
 
 ## 6. 探針結果與待驗證
 
@@ -159,11 +170,14 @@ quickLook.toggle(previewURL)
 | P4 | 完整流程：轉送、移動選取、`onChange` 換 URL 並 `reloadData` | 預覽與選取同步，涵蓋 PNG、MP4、GIF 與連續 6 次快速按鍵。接收按鍵的視窗每次換張後 1.2 秒取樣一次：一輪 11 次都是預覽；另一輪有 10 次不是，當時沒有記錄是哪個視窗 |
 | P5 | 歷史視窗接收按鍵時更換預覽內容 | 預覽會更新，不搶走按鍵 |
 | P6 | 預覽的項目變成 0 個 | 預覽不會自己關閉，所以 R6 要主動關閉 |
+| P7 | `onChange(of: previewID)` 能不能跟上選取 | 不能。方向鍵處理中的 `proxy.scrollTo` 要捲動時，畫面已用新選取重算，`onChange` 卻沒有執行，之後也不再觸發（T1 的 `CapsoTests`：E2、E5 每次失敗；刪除後按 →，E17 約 1/10 失敗）。改成 `.task(id:)` 一樣 |
+| P8 | 空白鍵開啟的項目和畫面上次重算時不同 | ⇧→ 後立刻按空白鍵，預覽開在 3，畫面還沒以 3 重算；刪除 3 後預覽項目回到 2，`onChange` 視為沒有變化，預覽停在已刪除的項目（E17 每次失敗） |
+| P9 | 重算時就取下預覽項目的檔案，排到下一輪套用 | 偶爾套用到舊值：⇧→ 後立刻按空白鍵，預覽 3 被換回 2（E17 30 次失敗 1 次）。改成執行時才讀預覽項目後，E17 40 次全過 |
 
 待驗證（T2）：
 
 - 真實鍵盤的按鍵。探針的按鍵由程式指定送到預覽視窗，證明不了換張後預覽是否一直接收按鍵（P4 兩輪不同），也證明不了預覽影片時 ← → 會不會先被播放器用掉。
-- 換張後按鍵跑到歷史視窗時，方向鍵與空白鍵仍有作用（R1、E8），但 PDF 集合內頁的 Esc 會變成離開集合。發生時修改 T1 的程式碼，只在方向鍵來自預覽（`previewPanel(_:handle:)`）時讓預覽重新接收按鍵；放在其他地方會違反 R5。
+- 換張後按鍵跑到歷史視窗時，方向鍵與空白鍵仍有作用（R1、E8）；Esc 由 R9 處理。2026-12-21 以真的預覽視窗與程式送出的按鍵探測：空白鍵開啟後、連續換張 3 次的期間，接收按鍵的一直是預覽，Esc 能關閉。實機回報 Esc 關不掉時沒有記下操作，推測是點過歷史視窗，因此加上 R9，而不是讓預覽重新接收按鍵。
 - 在預覽中按著 ⌘、⌥ 的方向鍵會不會交給 delegate。不會時維持系統行為，不另外處理。
 - ← → 被播放器用掉時，Claude 先說明情況，由使用者決定是否接受。
 

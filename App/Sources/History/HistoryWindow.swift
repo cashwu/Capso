@@ -7,9 +7,11 @@ import SwiftUI
 final class HistoryWindow {
     private var window: NSWindow?
     private let coordinator: HistoryCoordinator
+    private let quickLook: HistoryQuickLook
 
-    init(coordinator: HistoryCoordinator) {
+    init(coordinator: HistoryCoordinator, quickLookPanel: HistoryQuickLookPanel = .live) {
         self.coordinator = coordinator
+        quickLook = HistoryQuickLook(panel: quickLookPanel)
     }
 
     func show() {
@@ -23,6 +25,7 @@ final class HistoryWindow {
         }
 
         let window = HistoryNSWindow(
+            quickLook: quickLook,
             contentRect: NSRect(x: 0, y: 0, width: 800, height: 560),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,
@@ -40,9 +43,7 @@ final class HistoryWindow {
         visualEffect.state = .active
         window.contentView = visualEffect
 
-        let hostingView = NSHostingView(rootView: HistoryView(coordinator: coordinator) { [weak window] urls in
-            window?.toggleQuickLook(for: urls)
-        })
+        let hostingView = NSHostingView(rootView: HistoryView(coordinator: coordinator, quickLook: quickLook))
         hostingView.translatesAutoresizingMaskIntoConstraints = false
         visualEffect.addSubview(hostingView)
         NSLayoutConstraint.activate([
@@ -77,38 +78,67 @@ final class HistoryWindow {
 #endif
 }
 
-/// Hosts Quick Look for the history grid: Space previews the selected captures.
-private final class HistoryNSWindow: NSWindow, QLPreviewPanelDataSource {
-    private var previewURLs: [URL] = []
+/// Hosts the preview of the history grid. The preview passes on the arrow keys it gets, and they
+/// move the selection here as if this window had them.
+private final class HistoryNSWindow: NSWindow, QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
+    private let quickLook: HistoryQuickLook
 
-    func toggleQuickLook(for urls: [URL]) {
-        guard let panel = QLPreviewPanel.shared() else { return }
-        if QLPreviewPanel.sharedPreviewPanelExists(), panel.isVisible {
-            panel.orderOut(nil)
-            return
-        }
-        guard !urls.isEmpty else { return }
-        previewURLs = urls
-        panel.makeKeyAndOrderFront(nil)
-        panel.reloadData()
+    init(
+        quickLook: HistoryQuickLook, contentRect: NSRect, styleMask: NSWindow.StyleMask,
+        backing: NSWindow.BackingStoreType, defer flag: Bool
+    ) {
+        self.quickLook = quickLook
+        super.init(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
     }
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
 
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
         // Older SDKs don't mark these callbacks main-actor, though AppKit calls them there.
-        MainActor.assumeIsolated { panel.dataSource = self }
+        MainActor.assumeIsolated {
+            panel.dataSource = self
+            panel.delegate = self
+        }
     }
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        MainActor.assumeIsolated { panel.dataSource = nil }
+        MainActor.assumeIsolated {
+            panel.dataSource = nil
+            panel.delegate = nil
+        }
     }
 
     nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
-        MainActor.assumeIsolated { previewURLs.count }
+        MainActor.assumeIsolated { quickLook.url == nil ? 0 : 1 }
     }
 
     nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
-        MainActor.assumeIsolated { previewURLs[index] as NSURL }
+        MainActor.assumeIsolated { quickLook.url }.map { $0 as NSURL }
+    }
+
+    /// The preview asks about keys it doesn't use itself. The arrow keys go to this window's focused
+    /// view, the grid, which handles them even though this window isn't the key window.
+    func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        let arrows: [NSEvent.SpecialKey] = [.leftArrow, .rightArrow, .upArrow, .downArrow]
+        guard event.type == .keyDown, let key = event.specialKey, arrows.contains(key) else { return false }
+        sendEvent(event)
+        return true
+    }
+
+    // The preview would outlast the window it follows.
+
+    override func close() {
+        quickLook.update(nil)
+        super.close()
+    }
+
+    override func orderOut(_ sender: Any?) {
+        quickLook.update(nil)
+        super.orderOut(sender)
+    }
+
+    override func miniaturize(_ sender: Any?) {
+        quickLook.update(nil)
+        super.miniaturize(sender)
     }
 }
