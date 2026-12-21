@@ -23,8 +23,6 @@ Package.resolved
 *.xcodeproj
 
 # Internal docs (not for public repo)
-docs/
-AGENTS.md
 CLAUDE.md
 .impeccable.md
 

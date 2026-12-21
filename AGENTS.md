@@ -69,8 +69,6 @@ Capso/
 - 頂層目錄改變 → 更新本文件的「Repository 結構」。
 - 給使用者自己執行的指令用 fish 語法。
 
-`.gitignore` 忽略 `docs/` 與 `AGENTS.md`（上游的設定），新增文件時要用 `git add -f`，否則不會出現在 `git status`。已追蹤的文件修改後照常顯示。
-
 ## 收尾回報
 
 task 收尾依序使用以下標題，沒有內容時寫「無」：
