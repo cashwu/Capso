@@ -4,25 +4,78 @@ import OCRKit
 
 /// Printed text and QR codes read from one image.
 enum OCRContent {
-    /// Reads both at once. A failure on one side is only reported when the other found nothing.
+    /// Which recognizer reads printed text and tables.
+    enum Engine {
+        case vision
+        case paddleOCRVL(any OllamaRecognizing)
+    }
+
+    /// A result and whether it is whole; Vision results always are.
+    struct OCROutcome<Value: Sendable>: Sendable {
+        let value: Value
+        /// `false` when PaddleOCR-VL stopped at its output or time limit.
+        let isComplete: Bool
+    }
+
+    /// Reads both at once. With Vision, a failure on one side is only reported when the
+    /// other found nothing; a PaddleOCR-VL failure is always reported.
     /// - Parameter primaryLanguage: The user's primary OCR language; `nil` lets Vision detect it.
-    static func recognize(image: CGImage, detectURLs: Bool, primaryLanguage: String?) async throws -> [TextRegion] {
+    static func recognize(
+        image: CGImage, engine: Engine, detectURLs: Bool, primaryLanguage: String?,
+        onPhase: @escaping @Sendable (OllamaPhase) -> Void
+    ) async throws -> OCROutcome<[TextRegion]> {
         async let detectedCodes = try? BarcodeRecognizer.detectQRCodes(in: image)
         let text: [TextRegion]
-        do {
-            text = try await OCRProcessFallback.recognize(
-                image: image,
-                languages: recognitionLanguages(primary: primaryLanguage),
-                detectURLs: detectURLs
-            )
-        } catch {
-            guard let codes = await detectedCodes, !codes.isEmpty else { throw error }
-            return merge(text: [], codes: codes)
+        switch engine {
+        case .vision:
+            do {
+                text = try await OCRProcessFallback.recognize(
+                    image: image,
+                    languages: recognitionLanguages(primary: primaryLanguage),
+                    detectURLs: detectURLs
+                )
+            } catch {
+                guard let codes = await detectedCodes, !codes.isEmpty else { throw error }
+                return OCROutcome(value: merge(text: [], codes: codes), isComplete: true)
+            }
+            let regions = merge(text: text, codes: await detectedCodes ?? [])
+            return OCROutcome(value: cleaned(regions, primaryLanguage: primaryLanguage), isComplete: true)
+        case .paddleOCRVL(let ollama):
+            let lines = try await ollama.recognizeLines(in: image, onPhase: onPhase)
+            let printed = lines.value
+                .map { RecognizedTextCleanup.clean($0, primaryLanguage: primaryLanguage) }
+                .filter { !$0.isEmpty }
+                .map { TextRegion(text: $0, boundingBox: .zero, confidence: 1) }
+            // Lines have no position, so no text is dropped as noise inside a code.
+            var payloads = Set<String>()
+            let codes = (await detectedCodes ?? []).filter { payloads.insert($0.text).inserted }
+            return OCROutcome(value: printed + codes, isComplete: lines.isComplete)
         }
-        return cleaned(merge(text: text, codes: await detectedCodes ?? []), primaryLanguage: primaryLanguage)
+    }
+
+    /// Tables as Markdown, or `nil` when there is none.
+    @available(macOS 26, *)
+    static func recognizeTable(
+        image: CGImage, engine: Engine, primaryLanguage: String?,
+        onPhase: @escaping @Sendable (OllamaPhase) -> Void
+    ) async throws -> OCROutcome<String?> {
+        switch engine {
+        case .vision:
+            let tables = try await TableRecognizer.recognize(
+                image: image, languages: recognitionLanguages(primary: primaryLanguage)
+            )
+            return OCROutcome(value: MarkdownTable.format(tables, primaryLanguage: primaryLanguage), isComplete: true)
+        case .paddleOCRVL(let ollama):
+            let tables = try await ollama.recognizeTables(in: image, onPhase: onPhase)
+            return OCROutcome(
+                value: MarkdownTable.format(tables.value, primaryLanguage: primaryLanguage),
+                isComplete: tables.isComplete
+            )
+        }
     }
 
     /// Languages for Vision, shared by Capture Text and Capture Table; `nil` lets Vision detect them.
+    /// PaddleOCR-VL takes no language.
     static func recognitionLanguages(primary: String?) -> [String]? {
         // Asking Vision for its language list is skipped for automatic
         // detection, where the answer can't change the result.

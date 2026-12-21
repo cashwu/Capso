@@ -23,15 +23,15 @@
     - 真實串接層（本機 Ollama）：正向：`table.png` 的表格得到 P3 的 25 格（E2 的模型部分）；`text.png` 的 `Spotting:` 得到 P1 的三行（E1）；程式以等寬字型畫出的 2 欄表格（含 `clippy`、`cargo`、`gitleaks`）英文全對。負向：以不存在的模型名稱辨識得到 `modelMissing`（E11）；以不存在的模型名稱下載得到失敗與 Ollama 的原因（R16，不必下載 1.8 GB）；`blank.png` 的表格模式得到 `repetitive`（R6，Glyphnip P5）；`blank.png` 的文字模式得到空結果、不是 `repetitive`（E1、P5）。另加一張有跨欄表頭的圖，確認符合 R4（設計第 6 節待驗證）。
     - `SharedKit` 測試：`ocrEngine` 沒有值與無效值時是 `.paddleOCRVL`。
 
-- [ ] **T2** App 依引擎切換 Instant OCR 與擷取表格
-  - 狀態：未開始；必要
+- [x] **T2** App 依引擎切換 Instant OCR 與擷取表格
+  - 狀態：完成（2026-12-21）；必要
   - 範圍：
-    - [ ] `OllamaAppLauncher`（新檔案，bundle id 可傳入）
-    - [ ] `OCRContent`：`Engine`、`OCROutcome`、`recognize` 與 `recognizeTable`（R3 的整理、QR 碼合併與失敗優先）
-    - [ ] `OCRRequestRunner`：回報階段、帶階段的 `showProgress`、取消前一次（R13、R14）
-    - [ ] `OCRCoordinator`：`init(settings:ollama:)` 與 `AppDelegate` 建立共用的 `OllamaOCR`；`engine(for:ollama:)`；Visual OCR 固定 Vision；`notice(for:)`、`opensSettings(_:overlayOpen:)` 與不完整警告
-    - [ ] `Localizable.xcstrings` 新增提示並補齊 11 種語言
-    - [ ] 同步擷取表格設計 R3、R4、R10、R11、E12，首次等待設計 R3、R4、R6，文字準確度設計 R2、R3、R10，以及術語表（設計第 4 節「受影響的消費者」）
+    - [x] `OllamaAppLauncher`（新檔案，bundle id 可傳入）
+    - [x] `OCRContent`：`Engine`、`OCROutcome`、`recognize` 與 `recognizeTable`（R3 的整理、QR 碼合併與失敗優先）
+    - [x] `OCRRequestRunner`：回報階段、帶階段的 `showProgress`、取消前一次（R13、R14）
+    - [x] `OCRCoordinator`：`init(settings:ollama:)` 與 `AppDelegate` 建立共用的 `OllamaOCR`；`engine(for:ollama:)`；Visual OCR 固定 Vision；`notice(for:)`、`opensSettings(_:overlayOpen:)` 與不完整警告
+    - [x] `Localizable.xcstrings` 新增提示並補齊 11 種語言
+    - [x] 同步擷取表格設計 R3、R4、R10、R11、E12，首次等待設計 R3、R4、R6，文字準確度設計 R2、R3、R10，以及術語表（設計第 4 節「受影響的消費者」）
   - 不含：設定頁（T3）
   - 介面變更：設計第 4 節的 `OllamaAppLauncher`、`OCRContent`、`OCRRequestRunner`、`OCRCoordinator`、`AppDelegate` 建立 `OCRCoordinator` 處；消費者 `OCRProgressTests`、`TableCaptureTests`、`OCRContentTests`
   - 依賴：T1

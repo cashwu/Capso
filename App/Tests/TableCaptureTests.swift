@@ -44,14 +44,14 @@ final class TableCaptureTests: XCTestCase {
     func testCaptureTextReplacesAWaitingTableCapture() async throws {
         let runner = makeRunner()
         let table = Gate<String?>()
-        runner.run(on: nil, capture: { try Self.image() }, recognize: { _ in
+        runner.run(on: nil, capture: { try Self.image() }, recognize: { _, _ in
             try await table.value()
         }, completion: { (result: Result<String?, any Error>) in
             self.events.append("table: \((try? result.get()).flatMap { $0 } ?? "failed")")
         })
         try await wait { self.events == ["show"] }
 
-        runner.run(on: nil, capture: { try Self.image() }, recognize: { _ in
+        runner.run(on: nil, capture: { try Self.image() }, recognize: { _, _ in
             [TextRegion(text: "text", boundingBox: .zero, confidence: 1)]
         }, completion: { (result: Result<[TextRegion], any Error>) in
             self.events.append("text: \((try? result.get())?.map(\.text).joined() ?? "failed")")
@@ -67,7 +67,7 @@ final class TableCaptureTests: XCTestCase {
     func testFailedTableRecognitionIsReported() async throws {
         let runner = makeRunner()
         var received: Result<String?, any Error>?
-        runner.run(on: nil, capture: { try Self.image() }, recognize: { _ -> String? in
+        runner.run(on: nil, capture: { try Self.image() }, recognize: { _, _ -> String? in
             throw CocoaError(.featureUnsupported)
         }, completion: { received = $0 })
         try await wait { received != nil }
@@ -107,7 +107,7 @@ final class TableCaptureTests: XCTestCase {
     private func makeRunner() -> OCRRequestRunner {
         OCRRequestRunner(
             progressDelay: .milliseconds(20),
-            showProgress: { _ in self.events.append("show") },
+            showProgress: { _, _ in self.events.append("show") },
             hideProgress: { self.events.append("hide") }
         )
     }

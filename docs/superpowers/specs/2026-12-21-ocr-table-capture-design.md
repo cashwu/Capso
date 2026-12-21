@@ -47,8 +47,8 @@
 
 - **R1 觸發**：選單在「擷取文字（OCR）」下方加入「擷取表格」。快捷鍵 `captureTable` 預設不設定，在設定的快捷鍵頁可以錄製，選單打開時顯示目前的快捷鍵。macOS 26 以前的系統隱藏選單項目（`isHidden`），快捷鍵不作用，快捷鍵頁也不顯示這一列。
 - **R2 框選**：和 Instant OCR 相同：第一次使用時先顯示 OCR 的介紹視窗（`ocrOnboardingShown`），框選畫面相同，按 Esc 取消時不顯示提示、不改剪貼簿。
-- **R3 辨識語言**：和擷取文字相同，由 `TextRecognizer.recognitionLanguages(primary:supported:)` 以文字辨識的支援清單計算。`nil` 時讓 Vision 自動偵測；否則把每個代碼轉成 `Locale.Language` 交給 `textRecognitionOptions.recognitionLanguages`，並關閉自動偵測。Vision 不接受這組語言而丟出錯誤時，依 R10 顯示錯誤。
-- **R4 進度與最新一次**：和擷取文字共用同一個 `OCRRequestRunner`：0.5 秒後仍沒有結果就顯示「正在辨識文字…」；新的擷取文字或擷取表格開始時，丟棄前一次的結果。「開始」和擷取文字相同，指完成框選；只開啟框選或按 Esc 取消，不影響前一次。
+- **R3 辨識語言**：和擷取文字相同，由 `TextRecognizer.recognitionLanguages(primary:supported:)` 以文字辨識的支援清單計算。`nil` 時讓 Vision 自動偵測；否則把每個代碼轉成 `Locale.Language` 交給 `textRecognitionOptions.recognitionLanguages`，並關閉自動偵測。Vision 不接受這組語言而丟出錯誤時，依 R10 顯示錯誤。只適用 Vision：PaddleOCR-VL 不收語言（[PaddleOCR-VL 辨識引擎設計](2026-12-21-ocr-paddle-engine-design.md) R4）。
+- **R4 進度與最新一次**：和擷取文字共用同一個 `OCRRequestRunner`：0.5 秒後仍沒有結果就顯示「正在辨識文字…」；新的擷取文字或擷取表格開始時，丟棄前一次的結果。「開始」和擷取文字相同，指完成框選；只開啟框選或按 Esc 取消，不影響前一次。新的一次開始時也取消前一次的工作；PaddleOCR-VL 啟動 Ollama 時立即顯示「正在啟動 Ollama…」（[PaddleOCR-VL 辨識引擎設計](2026-12-21-ocr-paddle-engine-design.md) R13、R14）。
 
 **轉換成 Markdown**
 
@@ -64,8 +64,8 @@
 
 **結果**
 
-- **R10 結果**：剪貼簿寫入 Markdown 純文字，取代原內容，提示「已複製表格」。辨識失敗時提示錯誤，格式和擷取文字相同（`OCR: <原因>`），不改剪貼簿。新的提示文字一律以 `String(localized:)` 取得，才會套用翻譯。
-- **R11 其他行為不變**：擷取文字、Visual OCR、翻譯、預熱的結果與流程都不變。
+- **R10 結果**：剪貼簿寫入 Markdown 純文字，取代原內容，提示「已複製表格」。辨識失敗時提示錯誤，格式和擷取文字相同（`OCR: <原因>`），不改剪貼簿。新的提示文字一律以 `String(localized:)` 取得，才會套用翻譯。PaddleOCR-VL 的失敗提示、結果不完整的警告依[PaddleOCR-VL 辨識引擎設計](2026-12-21-ocr-paddle-engine-design.md) R5–R11。
+- **R11 其他行為不變**：Visual OCR、翻譯、預熱的結果與流程都不變，只是完成框選時會取消進行中的 Visual OCR（[PaddleOCR-VL 辨識引擎設計](2026-12-21-ocr-paddle-engine-design.md) R13）；擷取文字依辨識引擎（[PaddleOCR-VL 辨識引擎設計](2026-12-21-ocr-paddle-engine-design.md) R1）。
 
 ## 4. 模組與介面變更
 
@@ -143,7 +143,7 @@ static func deliverTable(_ markdown: String?, to pasteboard: NSPasteboard) -> Ta
 | E9 | 辨識丟出錯誤 | 提示 `OCR: <原因>`，剪貼簿不變 |
 | E10 | 實機：選單 | 「擷取文字（OCR）」下方有「擷取表格」；在設定錄製快捷鍵後，選單顯示該快捷鍵，按下會開始框選 |
 | E11 | 實機：框選時按 Esc | 沒有提示，剪貼簿不變 |
-| E12 | 實機：開啟 Capso 等 90 秒後擷取表格 | 1 秒內出現結果 |
+| E12 | 實機：開啟 Capso 等 90 秒後擷取表格（只適用 Vision；PaddleOCR-VL 見[PaddleOCR-VL 辨識引擎設計](2026-12-21-ocr-paddle-engine-design.md) E21） | 1 秒內出現結果 |
 | E13 | 實機：使用者平常擷取 5 個以上的真實表格 | 記錄每個表格是否需要手動修正，作為 T4 的依據 |
 | E14 | 主要語言 `zh-Hant` 時建立的文件辨識請求 | 辨識語言是 `zh-Hant`、`en-US`，自動偵測關閉；主要語言「自動」時自動偵測開啟 |
 

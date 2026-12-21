@@ -30,7 +30,7 @@ final class OCRProgressTests: XCTestCase {
         let screen = try XCTUnwrap(NSScreen.screens.last)
         let recognition = Gate()
         let runner = OCRRequestRunner(
-            showProgress: { self.shownOn.append($0); self.events.append("show") },
+            showProgress: { screen, _ in self.shownOn.append(screen); self.events.append("show") },
             hideProgress: { self.events.append("hide") }
         )
         let clock = ContinuousClock()
@@ -106,7 +106,7 @@ final class OCRProgressTests: XCTestCase {
         runner.run(on: nil, capture: {
             _ = try await screenshot.value()
             return image
-        }, recognize: { _ in
+        }, recognize: { _, _ in
             recognizedOlder = true
             try await Task.sleep(for: .milliseconds(100))
             return []
@@ -131,7 +131,7 @@ final class OCRProgressTests: XCTestCase {
         runner.run(on: nil, capture: {
             _ = try await screenshot.value()
             return image
-        }, recognize: { _ in try await recognition.value() }, completion: record("A"))
+        }, recognize: { _, _ in try await recognition.value() }, completion: record("A"))
 
         try await Task.sleep(for: .milliseconds(700))
         XCTAssertEqual(events, [])
@@ -145,7 +145,7 @@ final class OCRProgressTests: XCTestCase {
 
     func testFailedScreenshotIsReported() async throws {
         let runner = makeRunner(delay: .milliseconds(20))
-        runner.run(on: nil, capture: { throw CocoaError(.featureUnsupported) }, recognize: { _ in
+        runner.run(on: nil, capture: { throw CocoaError(.featureUnsupported) }, recognize: { _, _ in
             XCTFail("Nothing to recognize")
             return []
         }, completion: record("A"))
@@ -181,12 +181,14 @@ final class OCRProgressTests: XCTestCase {
     // MARK: - OCRCoordinator
 
     /// E12: real Vision. The first run for an app identity can take over a minute.
+    /// Visual OCR uses Vision whatever the engine setting is (PaddleOCR-VL E18).
     func testVisualOCRShowsResultsOrSaysThereIsNoText() async throws {
         let suite = "OCRProgressTests.\(UUID().uuidString)"
         settingsSuite = suite
         let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         settings.ocrOnboardingShown = true
-        let coordinator = OCRCoordinator(settings: settings)
+        XCTAssertEqual(settings.ocrEngine, .paddleOCRVL)
+        let coordinator = OCRCoordinator(settings: settings, ollama: UnusedOllama())
         func results() -> [NSWindow] { NSApp.windows.filter { $0 is OCROverlayWindow && $0.isVisible } }
         func messages() -> [String] {
             NSApp.windows.compactMap { $0 as? ToastWindow }.filter(\.isVisible).map(\.message)
@@ -207,6 +209,23 @@ final class OCRProgressTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Fails the test if Visual OCR asks PaddleOCR-VL.
+    private struct UnusedOllama: OllamaRecognizing {
+        func recognizeLines(
+            in image: CGImage, onPhase: @escaping @Sendable (OllamaPhase) -> Void
+        ) async throws -> OllamaResult<[String]> {
+            XCTFail("Visual OCR must not use PaddleOCR-VL")
+            throw OllamaOCRError.notResponding
+        }
+
+        func recognizeTables(
+            in image: CGImage, onPhase: @escaping @Sendable (OllamaPhase) -> Void
+        ) async throws -> OllamaResult<[RecognizedTable]> {
+            XCTFail("Visual OCR must not use PaddleOCR-VL")
+            throw OllamaOCRError.notResponding
+        }
+    }
 
     /// Holds one step until the test finishes it.
     @MainActor
@@ -229,7 +248,7 @@ final class OCRProgressTests: XCTestCase {
     private func makeRunner(delay: Duration) -> OCRRequestRunner {
         OCRRequestRunner(
             progressDelay: delay,
-            showProgress: { _ in self.events.append("show") },
+            showProgress: { _, _ in self.events.append("show") },
             hideProgress: { self.events.append("hide") }
         )
     }
@@ -243,7 +262,7 @@ final class OCRProgressTests: XCTestCase {
         runner.run(
             on: screen,
             capture: { try Self.image(text: nil) },
-            recognize: { _ in try await recognize() },
+            recognize: { _, _ in try await recognize() },
             completion: record(name)
         )
     }

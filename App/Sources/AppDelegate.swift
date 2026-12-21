@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var recordingCoordinator: RecordingCoordinator?
     let desktopIconsCover = DesktopIconsCover()
     private(set) var ocrCoordinator: OCRCoordinator?
+    /// The Ollama client for Capture Text and Capture Table.
+    let ollamaOCR = OllamaOCR(launcher: OllamaAppLauncher())
     private(set) var translationCoordinator: TranslationCoordinator?
     private(set) var historyCoordinator: HistoryCoordinator?
     private(set) var shareCoordinator: ShareCoordinator?
@@ -56,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.startTrial()
         captureCoordinator = CaptureCoordinator(settings: settings, networkPolicy: networkPolicy)
         recordingCoordinator = RecordingCoordinator(settings: settings)
-        ocrCoordinator = OCRCoordinator(settings: settings)
+        ocrCoordinator = OCRCoordinator(settings: settings, ollama: ollamaOCR)
         translationCoordinator = TranslationCoordinator(settings: settings, networkPolicy: networkPolicy)
         historyCoordinator = HistoryCoordinator(settings: settings)
         shareCoordinator = makeShareCoordinator(settings: settings)

@@ -12,17 +12,88 @@ private let logger = Logger(subsystem: "com.awesomemacapps.capso", category: "OC
 @Observable
 final class OCRCoordinator {
     private let settings: AppSettings
+    private let ollama: any OllamaRecognizing
     private var overlayWindows: [CaptureOverlayWindow] = []
     private var onboardingWindow: OCROnboardingWindow?
     private var ocrOverlayWindow: OCROverlayWindow?
     private var toastWindow: ToastWindow?
     @ObservationIgnored private lazy var runner = OCRRequestRunner(
-        showProgress: { [weak self] screen in self?.showProgressToast(screen: screen) },
+        showProgress: { [weak self] screen, phase in self?.showProgressToast(screen: screen, phase: phase) },
         hideProgress: { [weak self] in self?.hideProgressToast() }
     )
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings, ollama: any OllamaRecognizing) {
         self.settings = settings
+        self.ollama = ollama
+    }
+
+    // MARK: - Engine and notices
+
+    /// A toast for a finished capture.
+    struct OCRNotice: Equatable {
+        enum Style: Equatable { case success, warning, failure }
+        let message: String
+        let style: Style
+        /// Whether the text recognition settings should open.
+        let opensSettings: Bool
+    }
+
+    /// The engine for Capture Text and Capture Table; Visual OCR always uses Vision.
+    static func engine(for engine: OCREngine, ollama: any OllamaRecognizing) -> OCRContent.Engine {
+        switch engine {
+        case .paddleOCRVL: .paddleOCRVL(ollama)
+        case .vision: .vision
+        }
+    }
+
+    static func notice(for error: any Error) -> OCRNotice {
+        func failure(_ message: String, opensSettings: Bool = false) -> OCRNotice {
+            OCRNotice(message: message, style: .failure, opensSettings: opensSettings)
+        }
+        switch error as? OllamaOCRError {
+        case .notInstalled: return failure(String(localized: "Ollama isn't installed"), opensSettings: true)
+        case .modelMissing:
+            return failure(String(localized: "The PaddleOCR-VL model isn't downloaded"), opensSettings: true)
+        case .notResponding: return failure(String(localized: "Ollama isn't responding"))
+        case .timedOut: return failure(String(localized: "Recognition timed out"))
+        case .repetitive: return failure(String(localized: "The output kept repeating. Try a smaller area."))
+        case .failed(let reason): return failure("OCR: \(reason)")
+        case nil: return failure("OCR: \(error.localizedDescription)")
+        }
+    }
+
+    /// Settings would cover the area selection of the next capture, so they stay closed while it is open.
+    static func opensSettings(_ notice: OCRNotice, overlayOpen: Bool) -> Bool {
+        notice.opensSettings && !overlayOpen
+    }
+
+    private var engine: OCRContent.Engine { Self.engine(for: settings.ocrEngine, ollama: ollama) }
+
+    /// The toast after copying; an unfinished result gets a warning instead.
+    static func copiedNotice(_ message: String, isComplete: Bool) -> OCRNotice {
+        isComplete
+            ? OCRNotice(message: message, style: .success, opensSettings: false)
+            : OCRNotice(
+                message: String(localized: "Copied, but the result may be incomplete"),
+                style: .warning, opensSettings: false
+            )
+    }
+
+    private func show(_ notice: OCRNotice, screen: NSScreen?) {
+        switch notice.style {
+        case .success: showToast(notice.message, screen: screen)
+        case .warning:
+            showToast(notice.message, icon: "exclamationmark.triangle.fill", iconColor: .systemYellow, screen: screen)
+        case .failure: showToast(notice.message, icon: "xmark.circle.fill", iconColor: .systemRed, screen: screen)
+        }
+    }
+
+    private func showFailure(_ error: any Error, screen: NSScreen?) {
+        let notice = Self.notice(for: error)
+        show(notice, screen: screen)
+        if Self.opensSettings(notice, overlayOpen: !overlayWindows.isEmpty) {
+            NotificationCenter.default.post(name: .openPreferencesTab, object: PreferencesTab.ocr)
+        }
     }
 
     // MARK: - Instant OCR
@@ -76,12 +147,16 @@ final class OCRCoordinator {
 
     private func performInstantOCR(rect: CGRect, screen: NSScreen) {
         let primaryLanguage = settings.ocrPrimaryLanguage
+        let engine = self.engine
 
-        runner.run(on: screen, capture: Self.areaCapture(rect: rect, screen: screen), recognize: { image in
-            try await OCRContent.recognize(image: image, detectURLs: false, primaryLanguage: primaryLanguage)
+        runner.run(on: screen, capture: Self.areaCapture(rect: rect, screen: screen), recognize: { image, phase in
+            try await OCRContent.recognize(
+                image: image, engine: engine, detectURLs: false, primaryLanguage: primaryLanguage, onPhase: phase
+            )
         }, completion: { [self] result in
             switch result {
-            case .success(let regions):
+            case .success(let outcome):
+                let regions = outcome.value
                 let separator = settings.ocrKeepLineBreaks ? "\n" : " "
                 let text = OCRContent.joinedText(regions, separator: separator)
 
@@ -94,11 +169,11 @@ final class OCRCoordinator {
                     let message = regions.allSatisfy(\.isQRCode)
                         ? String(localized: "Copied QR code")
                         : "Copied \(text.count) characters"
-                    showToast(message, screen: screen)
+                    show(Self.copiedNotice(message, isComplete: outcome.isComplete), screen: screen)
                 }
             case .failure(let error):
-                logger.error("Instant OCR failed: \(error.localizedDescription, privacy: .public)")
-                showToast("OCR: \(error.localizedDescription)", icon: "xmark.circle.fill", iconColor: .systemRed, screen: screen)
+                logger.error("Instant OCR failed: \(String(describing: error), privacy: .public)")
+                showFailure(error, screen: screen)
             }
         })
     }
@@ -133,25 +208,24 @@ final class OCRCoordinator {
     @available(macOS 26, *)
     private func performTableOCR(rect: CGRect, screen: NSScreen) {
         let primaryLanguage = settings.ocrPrimaryLanguage
+        let engine = self.engine
 
-        runner.run(on: screen, capture: Self.areaCapture(rect: rect, screen: screen), recognize: { image -> String? in
-            let tables = try await TableRecognizer.recognize(
-                image: image,
-                languages: OCRContent.recognitionLanguages(primary: primaryLanguage)
+        runner.run(on: screen, capture: Self.areaCapture(rect: rect, screen: screen), recognize: { image, phase in
+            try await OCRContent.recognizeTable(
+                image: image, engine: engine, primaryLanguage: primaryLanguage, onPhase: phase
             )
-            return MarkdownTable.format(tables, primaryLanguage: primaryLanguage)
         }, completion: { [self] result in
             switch result {
-            case .success(let markdown):
-                switch Self.deliverTable(markdown, to: .general) {
+            case .success(let outcome):
+                switch Self.deliverTable(outcome.value, to: .general) {
                 case .copied:
-                    showToast(String(localized: "Copied table"), screen: screen)
+                    show(Self.copiedNotice(String(localized: "Copied table"), isComplete: outcome.isComplete), screen: screen)
                 case .noTable:
                     showToast(String(localized: "No table detected"), icon: "info.circle.fill", iconColor: .systemYellow, screen: screen)
                 }
             case .failure(let error):
-                logger.error("Table OCR failed: \(error.localizedDescription, privacy: .public)")
-                showToast("OCR: \(error.localizedDescription)", icon: "xmark.circle.fill", iconColor: .systemRed, screen: screen)
+                logger.error("Table OCR failed: \(String(describing: error), privacy: .public)")
+                showFailure(error, screen: screen)
             }
         })
     }
@@ -183,8 +257,10 @@ final class OCRCoordinator {
     private func beginVisualOCR(image: CGImage, anchorScreen: NSScreen?) {
         let detectLinks = settings.ocrDetectLinks
         let primaryLanguage = settings.ocrPrimaryLanguage
-        runner.run(on: anchorScreen, capture: { image }, recognize: { image in
-            try await OCRContent.recognize(image: image, detectURLs: detectLinks, primaryLanguage: primaryLanguage)
+        runner.run(on: anchorScreen, capture: { image }, recognize: { image, phase in
+            try await OCRContent.recognize(
+                image: image, engine: .vision, detectURLs: detectLinks, primaryLanguage: primaryLanguage, onPhase: phase
+            ).value
         }, completion: { [self] result in
             switch result {
             case .success(let regions):
@@ -243,9 +319,13 @@ final class OCRCoordinator {
         toastWindow?.show()
     }
 
-    private func showProgressToast(screen: NSScreen?) {
+    private func showProgressToast(screen: NSScreen?, phase: OllamaPhase) {
         toastWindow?.orderOut(nil)
-        toastWindow = ToastWindow.showProgress(message: String(localized: "Recognizing text…"), screen: screen)
+        let message = switch phase {
+        case .launchingOllama: String(localized: "Starting Ollama…")
+        case .recognizing: String(localized: "Recognizing text…")
+        }
+        toastWindow = ToastWindow.showProgress(message: message, screen: screen)
     }
 
     private func hideProgressToast() {
