@@ -112,20 +112,6 @@ struct HistoryItemView: View {
                     .padding(6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
-                // Hover action buttons
-                if isHovered {
-                    HistoryItemActions(
-                        entry: entry,
-                        coordinator: coordinator,
-                        thumbnail: thumbnailImage,
-                        isUploading: isUploading,
-                        onUpload: { Task { await performUpload() } },
-                        onRemoveFromCollection: onRemoveFromCollection
-                    )
-                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                }
-
                 // Cloud upload failure toast overlay
                 if showCloudFailureToast {
                     cloudFailureToast
@@ -140,38 +126,48 @@ struct HistoryItemView: View {
                     .strokeBorder(.white.opacity(isHovered ? 0.1 : 0.04), lineWidth: 0.5)
             )
 
-            // Info row
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(displayName)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+            HistoryCardFooter(showsToolbar: isHovered) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(displayName)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
 
-                    Spacer()
+                        Spacer()
 
-                    // Persistent cloud indicator when URL is saved
-                    if entry.cloudURL != nil {
-                        Image(systemName: "checkmark.icloud.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.blue.opacity(0.7))
-                            .help(String(localized: "Uploaded to cloud"))
+                        // Persistent cloud indicator when URL is saved
+                        if entry.cloudURL != nil {
+                            Image(systemName: "checkmark.icloud.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(.blue.opacity(0.7))
+                                .help(String(localized: "Uploaded to cloud"))
+                        }
                     }
-                }
 
-                HStack(spacing: 4) {
-                    Text(timeString)
-                    Circle()
-                        .fill(.tertiary)
-                        .frame(width: 2, height: 2)
-                    Text(dimensionString)
+                    HStack(spacing: 4) {
+                        Text(timeString)
+                        Circle()
+                            .fill(.tertiary)
+                            .frame(width: 2, height: 2)
+                        Text(dimensionString)
+                    }
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
                 }
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+            } toolbar: {
+                HistoryItemActions(
+                    entry: entry,
+                    coordinator: coordinator,
+                    thumbnail: thumbnailImage,
+                    isUploading: isUploading,
+                    onUpload: { Task { await performUpload() } },
+                    onRemoveFromCollection: onRemoveFromCollection
+                )
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
         }
         .background(.white.opacity(isHovered ? 0.06 : 0.03))
         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -212,7 +208,7 @@ struct HistoryItemView: View {
 
 // MARK: - Hover Action Buttons
 
-/// The buttons over a capture while the pointer is on it.
+/// The buttons below a capture while the pointer is on its card.
 struct HistoryItemActions: View {
     let entry: HistoryEntry
     let coordinator: HistoryCoordinator
@@ -241,20 +237,10 @@ struct HistoryItemActions: View {
         return actions
     }
 
-    /// The narrowest card is 165 pt wide, and five buttons in a row need 166 pt.
-    private var rows: [[Action]] {
-        let actions = actions
-        guard actions.count > 4 else { return [actions] }
-        return stride(from: 0, to: actions.count, by: 3).map { Array(actions[$0..<min($0 + 3, actions.count)]) }
-    }
-
     var body: some View {
-        VStack(spacing: 4) {
-            ForEach(rows, id: \.self) { row in
-                HStack(spacing: 4) {
-                    ForEach(row, id: \.self) { button(for: $0) }
-                }
-            }
+        // Six buttons take 154 pt, and the narrowest card is 165 pt wide.
+        HStack(spacing: 2) {
+            ForEach(actions, id: \.self) { button(for: $0) }
         }
     }
 
@@ -273,7 +259,7 @@ struct HistoryItemActions: View {
                 .help(String(localized: "Save to..."))
         case .systemShare:
             SystemShareButton(files: { try await coordinator.systemShareFiles(for: [entry]) }) {
-                actionButtonFace("square.and.arrow.up")
+                HistoryToolbarCell { Image(systemName: "square.and.arrow.up") }
             }
             .buttonStyle(.plain)
             .help(String(localized: "Share"))
@@ -292,17 +278,18 @@ struct HistoryItemActions: View {
     }
 
     private func dragActionButton(thumbnail: NSImage) -> some View {
-        ZStack {
-            actionButtonFace("hand.draw")
-            QuickAccessDragSourceView(
-                thumbnail: thumbnail,
-                dragImageSize: CGSize(width: 180, height: 112),
-                fileURLProvider: { coordinator.dragFileURL(for: entry) },
-                onDragStarted: {},
-                onDragEnded: { _ in }
-            )
-            .frame(width: 30, height: 30)
-            .accessibilityHidden(true)
+        HistoryToolbarCell {
+            ZStack {
+                Image(systemName: "hand.draw")
+                QuickAccessDragSourceView(
+                    thumbnail: thumbnail,
+                    dragImageSize: CGSize(width: 180, height: 112),
+                    fileURLProvider: { coordinator.dragFileURL(for: entry) },
+                    onDragStarted: {},
+                    onDragEnded: { _ in }
+                )
+                .accessibilityHidden(true)
+            }
         }
         .help(String(localized: "Drag Screenshot"))
         .onAppear { coordinator.prepareDragFile(for: entry) }
@@ -322,11 +309,8 @@ struct HistoryItemActions: View {
         } else if coordinator.shareCoordinator != nil {
             // Not uploaded, cloud configured — show upload button
             if isUploading {
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(width: 30, height: 30)
-                    .background(.black.opacity(0.55))
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                HistoryToolbarCell { ProgressView().controlSize(.small) }
+                    .disabled(true)
             } else {
                 actionButton("icloud.and.arrow.up") {
                     onUpload()
@@ -423,22 +407,9 @@ extension HistoryItemView {
 extension HistoryItemActions {
     private func actionButton(_ systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            actionButtonFace(systemImage)
+            HistoryToolbarCell { Image(systemName: systemImage) }
         }
         .buttonStyle(.plain)
-    }
-
-    private func actionButtonFace(_ systemImage: String) -> some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.white.opacity(0.9))
-            .frame(width: 30, height: 30)
-            .background(.black.opacity(0.55))
-            .clipShape(RoundedRectangle(cornerRadius: 7))
-            .overlay(
-                RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
-            )
     }
 }
 

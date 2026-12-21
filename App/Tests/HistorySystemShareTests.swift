@@ -7,7 +7,8 @@ import SwiftUI
 import XCTest
 @testable import Capso
 
-/// System share from History. The picker is replaced, so no real share panel opens.
+/// System share from History, and the toolbar of its cards. The picker is replaced, so no real
+/// share panel opens.
 @MainActor
 final class HistorySystemShareTests: XCTestCase {
     private struct Panel {
@@ -230,7 +231,7 @@ final class HistorySystemShareTests: XCTestCase {
 
     // MARK: - Single screenshot
 
-    func testItemButtonSharesOnlyItsScreenshot() async throws {  // E5, R9
+    func testItemButtonSharesOnlyItsScreenshot() async throws {  // E5, R9; card toolbar E4
         let entries = try (0..<3).map { try addScreenshot(width: 20 + $0, minute: $0) }
         // As in the history grid when all three are selected. The pointer is not simulated, because
         // SwiftUI ignores made-up hover events late in a full test run.
@@ -265,42 +266,129 @@ final class HistorySystemShareTests: XCTestCase {
         }
     }
 
-    func testMoreThanFourItemButtonsWrapIntoRowsOfThree() throws {  // E12, R9, R10
+    // MARK: - Card toolbar
+
+    func testItemButtonsStayInOneRowThatFitsTheNarrowestCard() throws {  // E3, R3
         let screenshot = entry(mode: .area)
         let recording = entry(mode: .recording)
-        func expect(
-            _ name: String, _ view: HistoryItemActions, size: CGSize, shareAt origin: CGPoint?
-        ) throws {
+        func expect(_ name: String, _ view: HistoryItemActions, width: CGFloat, shareAt x: CGFloat?) throws {
             let hostingView = NSHostingView(rootView: view)
-            XCTAssertEqual(hostingView.fittingSize, size, name)
+            XCTAssertEqual(hostingView.fittingSize, CGSize(width: width, height: 28), name)
             XCTAssertLessThanOrEqual(hostingView.fittingSize.width, 165, name)
             let window = show(view)
             let anchor = findAnchor(in: window)
-            XCTAssertEqual(anchor != nil, origin != nil, name)
-            guard let anchor, let origin, let content = window.contentView?.subviews.first else { return }
-            // Measured from the top left corner of the buttons.
+            XCTAssertEqual(anchor != nil, x != nil, name)
+            guard let anchor, let x, let content = window.contentView?.subviews.first else { return }
             let frame = anchor.convert(anchor.bounds, to: content)
-            let top = content.isFlipped ? frame.minY : content.bounds.height - frame.maxY
-            XCTAssertEqual(frame.minX - (content.bounds.width - size.width) / 2, origin.x, accuracy: 1, name)
-            XCTAssertEqual(top - (content.bounds.height - size.height) / 2, origin.y, accuracy: 1, name)
+            XCTAssertEqual(frame.minX - (content.bounds.width - width) / 2, x, accuracy: 1, name)
+            XCTAssertEqual(frame.midY, content.bounds.midY, accuracy: 1, name)
+            XCTAssertEqual(frame.width, 24, accuracy: 0.5, name)
+            XCTAssertEqual(frame.height, 28, accuracy: 0.5, name)
         }
-        // Buttons are 30 pt with 4 pt between them, so the third one is at 68.
-        let fourButtons = CGSize(width: 132, height: 30)
-        let twoRows = CGSize(width: 98, height: 64)
-
+        // Buttons are 24 pt with 2 pt between them, so the third one is at 52 and the fourth at 78.
         let notLoaded = HistoryItemActions(entry: screenshot, coordinator: coordinator, thumbnail: nil)
-        try expect("no thumbnail, no cloud", notLoaded, size: fourButtons, shareAt: CGPoint(x: 68, y: 0))
-        try expect("no cloud", actions(for: screenshot), size: twoRows, shareAt: CGPoint(x: 17, y: 34))
+        try expect("no thumbnail, no cloud", notLoaded, width: 102, shareAt: 52)
+        try expect("no cloud", actions(for: screenshot), width: 128, shareAt: 78)
 
         coordinator.shareCoordinator = ShareCoordinator(destination: UnusedDestination())
-        try expect("cloud", actions(for: screenshot), size: twoRows, shareAt: CGPoint(x: 0, y: 34))
+        try expect("cloud", actions(for: screenshot), width: 154, shareAt: 78)
         try expect("uploading", HistoryItemActions(
             entry: screenshot, coordinator: coordinator, thumbnail: thumbnail, isUploading: true
-        ), size: twoRows, shareAt: CGPoint(x: 0, y: 34))
-        try expect("recording, cloud", actions(for: recording), size: fourButtons, shareAt: nil)
+        ), width: 154, shareAt: 78)
+        try expect("recording, cloud", actions(for: recording), width: 102, shareAt: nil)
         try expect("collection page", HistoryItemActions(
             entry: screenshot, coordinator: coordinator, thumbnail: thumbnail, onRemoveFromCollection: {}
-        ), size: fourButtons, shareAt: nil)
+        ), width: 102, shareAt: nil)
+    }
+
+    func testItemButtonsAreBelowTheImage() async throws {  // E1, R1
+        let entry = try addScreenshot(width: 20, minute: 0)
+        let window = try await showCard(of: entry)
+
+        let content = try XCTUnwrap(window.contentView)
+        let share = try anchor(in: window)
+        let top = content.bounds.maxY - share.convert(share.bounds, to: content).maxY
+        // The image is 16:10 and starts at the top of the card, which grows by 2% around its center.
+        let cardTop = (content.bounds.height - Self.cardSize.height * 1.02) / 2
+        XCTAssertGreaterThanOrEqual(top, cardTop + Self.cardSize.width / 1.6 * 1.02)
+    }
+
+    func testItemCardKeepsItsSizeWhenTheToolbarAppears() throws {  // E2, R2
+        coordinator.shareCoordinator = ShareCoordinator(destination: UnusedDestination())
+        for mode in [HistoryCaptureMode.area, .recording] {
+            for width in [165, 300] as [CGFloat] {
+                func size(isHovered: Bool) -> CGSize {
+                    NSHostingView(rootView: HistoryItemView(
+                        entry: entry(mode: mode), coordinator: coordinator, isHovered: isHovered
+                    ).frame(width: width)).fittingSize
+                }
+                XCTAssertEqual(size(isHovered: true), size(isHovered: false), "\(mode), \(width) pt")
+            }
+        }
+        XCTAssertEqual(
+            NSHostingView(rootView: HistoryItemView(entry: entry(mode: .area), coordinator: coordinator)
+                .frame(width: Self.cardSize.width)).fittingSize.height,
+            Self.cardSize.height, accuracy: 1
+        )
+    }
+
+    func testFooterShowsEitherTheInfoRowOrTheToolbar() throws {  // E4, R1, R2
+        func render(showsToolbar: Bool) throws -> NSBitmapImageRep {
+            let footer = HistoryCardFooter(showsToolbar: showsToolbar) {
+                Color.red.frame(width: 40, height: 20)
+            } toolbar: {
+                Color.blue.frame(width: 10, height: 10)
+            }
+            return NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: footer).cgImage))
+        }
+        func color(_ image: NSBitmapImageRep, _ x: Int, _ y: Int) throws -> NSColor {
+            try XCTUnwrap(image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
+        }
+        let info = try render(showsToolbar: false)
+        XCTAssertEqual([info.pixelsWide, info.pixelsHigh], [40, 20])
+        XCTAssertGreaterThan(try color(info, 20, 10).redComponent, 0.8)
+        XCTAssertGreaterThan(try color(info, 2, 2).redComponent, 0.8)
+
+        let toolbar = try render(showsToolbar: true)
+        XCTAssertEqual([toolbar.pixelsWide, toolbar.pixelsHigh], [40, 20])
+        XCTAssertGreaterThan(try color(toolbar, 20, 10).blueComponent, 0.8)
+        XCTAssertEqual(try color(toolbar, 2, 2).alphaComponent, 0, "The info row is hidden")
+    }
+
+    func testTheCornerOfAnItemButtonWorks() async throws {  // E5, R5
+        _ = try addScreenshot(width: 20, minute: 0)
+        let window = try await showCard(of: try addScreenshot(width: 21, minute: 1))
+        let share = try anchor(in: window)
+        let cell = share.convert(share.bounds, to: nil)
+
+        try click(NSPoint(x: cell.minX + 2, y: cell.minY + 2), in: window)
+
+        try await wait { !self.panels.isEmpty }
+        XCTAssertEqual(panels.count, 1)
+        XCTAssertEqual(try XCTUnwrap(panels.first).files.map(pixelWidth), [21])
+    }
+
+    func testClickingTheImageDoesNothingButSelect() async throws {  // E6, R7
+        var selections = 0
+        var savePanels = 0
+        coordinator.savePanelPresentation = SavePanelPresentation(
+            schedule: { $0() }, chooseURL: { _ in savePanels += 1; return nil }
+        )
+        // Selects as the history grid does.
+        let window = try await showCard(of: try addScreenshot(width: 20, minute: 0)) { selections += 1 }
+        let content = try XCTUnwrap(window.contentView)
+        // The image is 16:10 at the top of the card, so this is its center in window coordinates.
+        let imageHeight = Self.cardSize.width / 1.6
+        let center = NSPoint(
+            x: content.bounds.midX, y: content.bounds.midY + (Self.cardSize.height - imageHeight) / 2
+        )
+
+        // Where the Share button used to be.
+        try click(NSPoint(x: center.x - 17, y: center.y - 17), in: window)
+        try await wait { selections == 1 }
+        try await wait { !SystemShareSession.shared.isPreparing }
+        XCTAssertTrue(panels.isEmpty)
+        XCTAssertEqual(savePanels, 0)
     }
 
     // MARK: - Several screenshots
@@ -499,10 +587,28 @@ final class HistorySystemShareTests: XCTestCase {
         try await wait { self.panels.count + self.failedCounts.count > outcomes }
     }
 
-    private func makeWindow() -> NSWindow {
+    /// The narrowest card in the history grid, before it grows under the pointer.
+    private static let cardSize = CGSize(width: 165, height: 147)
+
+    // Cards fill the height they are offered, and the history grid offers none.
+
+    /// A card under the pointer, once its thumbnail has loaded. Dragging needs the thumbnail.
+    private func showCard(of entry: HistoryEntry, onTap: @escaping () -> Void = {}) async throws -> NSWindow {
+        let window = show(
+            HistoryItemView(entry: entry, coordinator: coordinator, isHovered: true)
+                .frame(width: Self.cardSize.width)
+                .fixedSize(horizontal: false, vertical: true)
+                .simultaneousGesture(TapGesture().onEnded(onTap)),
+            height: 240
+        )
+        try await wait { self.accessibilityLabels(in: window).contains("Drag Screenshot") }
+        return window
+    }
+
+    private func makeWindow(height: CGFloat = 100) -> NSWindow {
         let area = NSScreen.main?.visibleFrame ?? .zero
         let window = NSWindow(
-            contentRect: NSRect(x: area.minX + 40, y: area.minY + 40, width: 800, height: 100),
+            contentRect: NSRect(x: area.minX + 40, y: area.minY + 40, width: 800, height: height),
             styleMask: [.borderless], backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false
@@ -519,8 +625,8 @@ final class HistorySystemShareTests: XCTestCase {
         view.layoutSubtreeIfNeeded()
     }
 
-    private func show(_ view: some View) -> NSWindow {
-        let window = makeWindow()
+    private func show(_ view: some View, height: CGFloat = 100) -> NSWindow {
+        let window = makeWindow(height: height)
         add(NSHostingView(rootView: view), to: window)
         return window
     }
