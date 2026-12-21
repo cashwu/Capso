@@ -22,6 +22,8 @@
 | 辨識語言 | 交給 Vision 的語言清單：主要語言加上英文；主要語言是英文時只有英文 | `TextRecognizer.recognitionLanguages(primary:supported:)` | 主要語言是「自動」時為 `nil` |
 | 半形還原 | 把緊鄰英數、不靠中日韓字元的全形符號換成半形 | `HalfwidthRestorer` | 由 `RecognizedTextCleanup` 呼叫 |
 | 繁體化 | 把辨識結果中的簡體字換成繁體字形，不換用語 | `SimplifiedConverter` | 移植自 Glyphnip；只在主要語言是繁體中文時套用 |
+| 擷取表格 | 框選畫面上的表格，以 Markdown 表格複製到剪貼簿 | `OCRCoordinator.startTableOCR`、`captureTable` | 選單為「擷取表格」；只支援 macOS 26 以後 |
+| 文件辨識 | Vision 辨識整份文件結構（段落、表格）的功能 | `RecognizeDocumentsRequest`、`TableRecognizer` | 沿用文字辨識的模型，擷取文字的預熱已涵蓋 |
 | 項目卡片 | 歷史視窗中代表一張截圖、一段錄影或一頁 PDF 的卡片 | `HistoryItemView` | 和「截圖卡片」（Quick Access）不同 |
 | PDF 集合卡片 | 歷史視窗中代表一個 PDF 集合的卡片 | `HistoryCollectionCard` | 打開後的每一頁是項目卡片 |
 | 資訊列 | 卡片圖片下方顯示名稱、時間與尺寸（或頁數）的區域 | `HistoryCardFooter` 的 `info` | |
