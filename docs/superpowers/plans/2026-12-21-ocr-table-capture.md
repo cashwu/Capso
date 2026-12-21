@@ -4,11 +4,11 @@
 
 每個 task 做完時都要符合[完成條件](../../tdd.md#6-完成條件)，並執行[驗證指令](../../tdd.md#4-驗證指令)中適用的建置與測試。執行 app 測試前，先取得使用者同意，並由使用者結束正式版、備份資料（tdd.md §4、§5）。
 
-- [ ] **T1** OCRKit 的表格辨識與 Markdown 轉換
-  - 狀態：未開始；必要
+- [x] **T1** OCRKit 的表格辨識與 Markdown 轉換
+  - 狀態：完成（2026-12-21）；必要
   - 範圍：
-    - [ ] 新增 `RecognizedTable`、`MarkdownTable`（新檔案）
-    - [ ] 新增 `TableRecognizer`（新檔案，macOS 26），含 internal 的 `request(languages:)`
+    - [x] 新增 `RecognizedTable`、`MarkdownTable`（新檔案）
+    - [x] 新增 `TableRecognizer`（新檔案，macOS 26），含 internal 的 `request(languages:)`
   - 不含：App 的選單、快捷鍵與流程；主要語言的選擇（T2）
   - 介面變更：設計第 4 節的 `RecognizedTable`、`TableRecognizer`、`MarkdownTable`
   - 依賴：無
