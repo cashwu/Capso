@@ -27,7 +27,7 @@ final class HistoryQuickLookTests: XCTestCase {
     }
 
     private enum Key {
-        case left, right, up, down, space, delete, escape
+        case left, right, up, down, space, delete, escape, tab
     }
 
     private var preview: Preview!
@@ -354,6 +354,109 @@ final class HistoryQuickLookTests: XCTestCase {
         try await wait { self.coordinator.activeCollectionID == nil }
     }
 
+    // MARK: - Keys stay with the grid
+
+    func testTabDoesNotTakeSpaceAwayFromTheGrid() async throws {  // space-saves E1, R1
+        var savePanels: [String] = []
+        coordinator.savePanelPresentation = SavePanelPresentation(
+            schedule: { $0() }, chooseURL: { savePanels.append($0.nameFieldStringValue); return nil }
+        )
+        try await showKeyWindow()
+
+        // The first stop after the grid was the Export button of the day above it. Control-Tab and
+        // Option-Tab moved the keys too.
+        for (shift, also) in [(false, []), (true, []), (false, [.control]), (false, [.option])] as [(Bool, NSEvent.ModifierFlags)] {
+            // The click gives the grid the keys again, so each Tab starts there.
+            try await move(to: 3)
+            XCTAssertTrue(window.isKeyWindow, "Tab would not move the keys")
+            press(.tab, shift: shift, also: also)
+            try await settle()
+            press(.space)
+            try await waitForPreview(of: 3)
+            press(.space)
+            try await wait { !self.preview.isVisible }
+        }
+
+        XCTAssertEqual(savePanels, [])
+    }
+
+    func testArrowsMoveThePreviewAfterTab() async throws {  // space-saves E2, R1
+        try await showKeyWindow()
+        try await move(to: 3)
+        press(.space)
+        try await waitForPreview(of: 3)
+
+        XCTAssertTrue(window.isKeyWindow, "Tab would not move the keys")
+        press(.tab)
+        try await settle()
+        press(.right)
+
+        try await waitForPreview(of: 4)
+    }
+
+    func testTheGridHasTheKeysWhenTheWindowOpens() async throws {  // space-saves E4, R3
+        coordinator.setFilter(.screenshots)
+        try await showKeyWindow()
+
+        // Space would press the first filter button, All, if that had the keys.
+        press(.space)
+        try await settle()
+        XCTAssertEqual(coordinator.currentFilter, .screenshots)
+
+        press(.right)
+        press(.space)
+        try await waitForPreview(of: 1)
+    }
+
+    func testTabDoesNotTakeSpaceAwayFromTheGridOfACollection() async throws {  // space-saves E1, R1
+        let collection = try addCollection(pages: 2)
+        let pages = try store.fetchCollectionEntries(collectionID: collection)
+        try await showKeyWindow()
+        coordinator.openCollection(collection)
+        try await settle()
+        try clickCard(1)
+        try await settle()
+
+        XCTAssertTrue(window.isKeyWindow, "Tab would not move the keys")
+        press(.tab)
+        try await settle()
+        press(.space)
+
+        try await wait { self.previewedURL == self.originalURL(of: pages[0]) }
+        XCTAssertEqual(coordinator.activeCollectionID, collection)
+    }
+
+    func testTheGridHasTheKeysWhenACollectionOpens() async throws {  // space-saves E5, R3
+        let collection = try addCollection(pages: 2)
+        let pages = try store.fetchCollectionEntries(collectionID: collection)
+        try await showKeyWindow()
+
+        coordinator.openCollection(collection)
+        try await settle()
+        press(.right)
+        press(.space)
+
+        try await wait { self.previewedURL == self.originalURL(of: pages[0]) }
+        XCTAssertEqual(coordinator.activeCollectionID, collection)
+    }
+
+    func testTheGridHasTheKeysAgainAfterLeavingACollection() async throws {  // space-saves R3
+        // Without the collection cards above the captures.
+        coordinator.setFilter(.screenshots)
+        let collection = try addCollection(pages: 2)
+        try await showKeyWindow()
+        coordinator.openCollection(collection)
+        try await settle()
+
+        press(.escape)
+        try await wait { self.coordinator.activeCollectionID == nil }
+        try await settle()
+        press(.right)
+        press(.space)
+
+        try await waitForPreview(of: 1)
+    }
+
     // MARK: - Preview item
 
     func testThePreviewItemIsTheSelectedAnchorElseTheFirstListedSelection() {  // E4, R3
@@ -437,6 +540,18 @@ final class HistoryQuickLookTests: XCTestCase {
         try await settle()
     }
 
+    /// Tab moves the keys only in the key window, so this one has to be in front. Without keyboard
+    /// navigation no button takes the keys, and the tests would pass whatever the window does.
+    private func showKeyWindow() async throws {
+        guard NSApp.isFullKeyboardAccessEnabled else {
+            throw XCTSkip("Needs keyboard navigation on in System Settings")
+        }
+        try await showWindow()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        try await wait { self.window.isKeyWindow }
+    }
+
     /// Selects item 1 with a click, and then `item` with the arrow keys.
     private func move(to item: Int) async throws {
         try clickCard(1)
@@ -474,7 +589,7 @@ final class HistoryQuickLookTests: XCTestCase {
         }
     }
 
-    private func event(_ key: Key, shift: Bool, windowNumber: Int) -> NSEvent {
+    private func event(_ key: Key, shift: Bool, also: NSEvent.ModifierFlags = [], windowNumber: Int) -> NSEvent {
         let (code, character): (UInt16, Int) = switch key {
         case .left: (123, NSLeftArrowFunctionKey)
         case .right: (124, NSRightArrowFunctionKey)
@@ -483,10 +598,13 @@ final class HistoryQuickLookTests: XCTestCase {
         case .space: (49, 0x20)
         case .delete: (51, 0x7F)
         case .escape: (53, 0x1B)
+        case .tab: (48, 0x09)
         }
         var flags: NSEvent.ModifierFlags = shift ? [.shift] : []
+        flags.formUnion(also)
         if [.left, .right, .up, .down].contains(key) { flags.formUnion([.function, .numericPad]) }
-        let characters = String(Character(UnicodeScalar(character)!))
+        // Shift-Tab types a back tab.
+        let characters = String(Character(UnicodeScalar(key == .tab && shift ? 0x19 : character)!))
         return NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
@@ -495,8 +613,8 @@ final class HistoryQuickLookTests: XCTestCase {
     }
 
     /// A key the history window gets.
-    private func press(_ key: Key, shift: Bool = false) {
-        window.sendEvent(event(key, shift: shift, windowNumber: window.windowNumber))
+    private func press(_ key: Key, shift: Bool = false, also: NSEvent.ModifierFlags = []) {
+        window.sendEvent(event(key, shift: shift, also: also, windowNumber: window.windowNumber))
     }
 
     /// A key the preview gets and offers the history window. Returns whether it was taken.

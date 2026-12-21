@@ -128,6 +128,8 @@ struct HistoryView: View {
                     .focusable()
                     .focused($isGridFocused)
                     .focusEffectDisabled()
+                    // Otherwise the window opens with the keys on the first filter button, which Space presses.
+                    .onAppear { isGridFocused = true }
                     .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
                         // An open preview moves on from what it shows; without Shift that leaves a multiple selection.
                         if quickLook.isOpen, let previewID { anchorID = previewID }

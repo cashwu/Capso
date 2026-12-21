@@ -93,6 +93,8 @@ struct HistoryCollectionDetailView: View {
                     .focusable()
                     .focused($isGridFocused)
                     .focusEffectDisabled()
+                    // Otherwise opening the collection leaves the keys with no view, and the arrows do nothing.
+                    .onAppear { isGridFocused = true }
                     .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
                         // An open preview moves on from what it shows; without Shift that leaves a multiple selection.
                         if quickLook.isOpen, let previewID { anchorID = previewID }

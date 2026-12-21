@@ -67,6 +67,7 @@ xcodebuild test -project Capso.xcodeproj -scheme Capso -configuration Debug CODE
 - `-testLanguage en` 不能省略：部分上游測試直接比對英文介面文字，在中文系統上會失敗。
 - app 測試會在螢幕上顯示視窗。部分上游測試沒有隔離資料，會開啟真實的截圖歷史，或暫時改寫真實設定後還原；中途中斷時可能來不及還原。
 - 螢幕鎖定時不執行 app 測試。原因：測試 app 無法成為前景，需要鍵盤焦點的上游測試會大量失敗或略過（「The test host could not be activated」），結果不能採用。執行前用 `ioreg -n Root -d1 | grep CGSSessionScreenIsLocked` 確認沒有 `=Yes`。
+- 歷史視窗鍵盤焦點的測試（`HistoryQuickLookTests` 中用 `showKeyWindow` 的）需要系統設定開著鍵盤導覽，沒開時略過。原因：沒開時按鈕拿不到焦點，測試不論有沒有修正都會通過。執行期間不要操作這台 Mac：焦點被搶走時 `showKeyWindow` 會逾時，預覽相關的測試也可能失敗，這樣的結果不採用，要重跑。
 - `ShareKit` 的測試會覆寫系統剪貼簿，單獨執行或測試全部 package 前，都要先告知使用者。
 - 關閉簽章的參數和 CI 相同；專案預設的簽章憑證屬於上游作者，本機沒有。
 - 修改 `SharedKit` 或同步上游後，測試全部 package（fish）：

@@ -141,4 +141,14 @@ private final class HistoryNSWindow: NSWindow, QLPreviewPanelDataSource, @precon
         quickLook.update(nil)
         super.miniaturize(sender)
     }
+
+    /// Tab doesn't move the keys from the grid. With keyboard navigation on, it would put them on a
+    /// button, the Export of the day above first, which Space would then press instead of previewing.
+    /// Control-Tab and Option-Tab move them too. SwiftUI moves them itself, so the key is dropped
+    /// before it gets there. This window has no text field; renaming happens in a sheet, which is a
+    /// window of its own.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 48 { return }
+        super.sendEvent(event)
+    }
 }
