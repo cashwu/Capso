@@ -226,6 +226,87 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
         XCTAssertTrue(window.isVisible)
     }
 
+    func testSpacePreviewsTheCardWithTheKeysAndSpaceAgainClosesThePreview() async throws {
+        try await withCards(imageWidths: [400, 600]) { cards in
+            try await pressSpace(in: cards[1])
+            let preview = try XCTUnwrap(visiblePreviews().first)
+            XCTAssertEqual(previewedImageWidth(preview), 600)
+            try await pressSpace(in: preview)
+            XCTAssertTrue(visiblePreviews().isEmpty)
+
+            cards[0].makeKey()
+            try await pressSpace(in: cards[0])
+            XCTAssertEqual(visiblePreviews().map(previewedImageWidth), [400])
+        }
+    }
+
+    /// Keyboard navigation goes to the drag handle first and then to the buttons.
+    func testSpacePreviewsWhicheverButtonOfTheCardHasTheKeys() async throws {
+        guard NSApp.isFullKeyboardAccessEnabled else {
+            throw XCTSkip("Needs keyboard navigation on in System Settings")
+        }
+        try await withCards(imageWidths: [400]) { cards in
+            let card = cards[0]
+            var pressedButtons: [String] = []
+            card.onCopy = { pressedButtons.append("copy") }
+            card.onSave = { pressedButtons.append("save") }
+            card.onSaveAs = { pressedButtons.append("save as") }
+            card.onAnnotate = { pressedButtons.append("annotate") }
+            card.onPin = { pressedButtons.append("pin") }
+            card.onClose = { pressedButtons.append("close") }
+
+            for _ in 1...4 {
+                let previous = card.firstResponder
+                card.selectNextKeyView(nil)
+                try await Task.sleep(for: .milliseconds(100))
+                XCTAssertFalse(card.firstResponder === previous, "the keys should have moved")
+                try await pressSpace(in: card)
+                XCTAssertEqual(pressedButtons, [])
+                // Stops here on a failure, before Space reaches a button that opens a panel.
+                try XCTUnwrap(visiblePreviews().first).close()
+                card.makeKey()
+            }
+        }
+    }
+
+    func testHoldingSpaceNeitherOpensNorClosesThePreview() async throws {
+        try await withCards(imageWidths: [400]) { cards in
+            try await pressSpace(in: cards[0], isARepeat: true)
+            XCTAssertTrue(visiblePreviews().isEmpty)
+
+            try await pressSpace(in: cards[0])
+            let preview = try XCTUnwrap(visiblePreviews().first)
+            try await pressSpace(in: preview, isARepeat: true)
+            XCTAssertTrue(preview.isVisible)
+        }
+    }
+
+    func testSpaceWithModifiersNeitherOpensNorClosesThePreview() async throws {
+        try await withCards(imageWidths: [400]) { cards in
+            let modifiers: [NSEvent.ModifierFlags] = [.command, .control, .option]
+            for flags in modifiers {
+                try await pressSpace(in: cards[0], modifiers: flags)
+                XCTAssertTrue(visiblePreviews().isEmpty)
+            }
+
+            try await pressSpace(in: cards[0])
+            let preview = try XCTUnwrap(visiblePreviews().first)
+            for flags in modifiers {
+                try await pressSpace(in: preview, modifiers: flags)
+                XCTAssertTrue(preview.isVisible)
+            }
+        }
+    }
+
+    func testSpaceDoesNotPreviewACardThatIsClosing() async throws {
+        try await withCards(imageWidths: [400]) { cards in
+            cards[0].onClose?()
+            XCTAssertTrue(cards[0].isClosing)
+            cards[0].sendEvent(try spaceEvent(in: cards[0]))
+            XCTAssertTrue(visiblePreviews().isEmpty)
+        }
+    }
+
     func testFollowingWaitsForEntranceAndSavePanel() throws {
         let (window, defaultsSuiteName) = try makeWindow(autoClose: false)
         defer {
@@ -935,6 +1016,85 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
             pending.append(contentsOf: view.subviews)
         }
         return nil
+    }
+
+    /// Shows one card per width the way the app does. The last card has the keys. Cards write drag
+    /// files to a folder the installed app uses too, so only the files made here are removed.
+    private func withCards(
+        imageWidths: [Int],
+        _ body: @MainActor ([QuickAccessWindow]) async throws -> Void
+    ) async throws {
+        let suiteName = "QuickAccessWindowPresentationTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let settings = AppSettings(defaults: defaults)
+        let filePrefix = "QuickAccessSpaceTest-\(UUID().uuidString)"
+        settings.quickAccessAutoClose = false
+        settings.screenshotFilenameTemplate = filePrefix
+        let coordinator = CaptureCoordinator(settings: settings)
+        let cards = try imageWidths.map { width in
+            coordinator.showQuickAccess(
+                for: CaptureResult(
+                    image: try makeImage(width: width, height: 300),
+                    mode: .area,
+                    captureRect: CGRect(x: 100, y: 100, width: width, height: 300)
+                ),
+                entryID: UUID(),
+                autoUpload: false
+            )
+        }
+        var failure: (any Error)?
+        do { try await body(cards) } catch { failure = error }
+
+        visiblePreviews().forEach { $0.close() }
+        coordinator.closeAllQuickAccess()
+        // The files are written in the background, and the cards take a moment to close.
+        try await Task.sleep(for: .milliseconds(500))
+        defaults.removePersistentDomain(forName: suiteName)
+        let folder = QuickAccessDragFileStore().directory
+        let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        for file in files ?? [] where file.lastPathComponent.hasPrefix(filePrefix) {
+            try? FileManager.default.removeItem(at: file)
+        }
+        if let failure { throw failure }
+    }
+
+    private func visiblePreviews() -> [QuickAccessPreviewWindow] {
+        NSApp.windows.compactMap { $0 as? QuickAccessPreviewWindow }.filter(\.isVisible)
+    }
+
+    private func previewedImageWidth(_ preview: QuickAccessPreviewWindow) -> CGFloat? {
+        (preview.contentView as? NSImageView)?.image?.size.width
+    }
+
+    /// Sends Space through the app once `window` has the keys, as a real key press does. The
+    /// preview gets them only after Capso becomes the active app, which takes an app event, so
+    /// this waits without blocking the event loop as `settleRunLoop` would.
+    private func pressSpace(
+        in window: NSWindow, modifiers: NSEvent.ModifierFlags = [], isARepeat: Bool = false
+    ) async throws {
+        let start = Date()
+        while !window.isKeyWindow, Date().timeIntervalSince(start) < 3 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        _ = try XCTUnwrap(window.isKeyWindow ? window : nil, "The window never got the keys")
+        NSApp.sendEvent(try spaceEvent(in: window, modifiers: modifiers, isARepeat: isARepeat))
+    }
+
+    private func spaceEvent(
+        in window: NSWindow, modifiers: NSEvent.ModifierFlags = [], isARepeat: Bool = false
+    ) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: modifiers,
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: " ",
+            charactersIgnoringModifiers: " ",
+            isARepeat: isARepeat,
+            keyCode: 49
+        ))
     }
 
     private func settleRunLoop(for interval: TimeInterval) {

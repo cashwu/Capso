@@ -157,7 +157,7 @@ struct QuickAccessView: View {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .onTapGesture(count: 2, perform: onPreview)
-                .help("Double-click to preview")
+                .help("Double-click, or click and press Space, to preview")
                 .accessibilityLabel(Text("Screenshot preview"))
                 .accessibilityHint(Text("Double-click to enlarge preview"))
 

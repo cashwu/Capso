@@ -384,6 +384,12 @@ final class QuickAccessWindow: NSPanel, NSMenuDelegate {
         show(from: nil)
     }
 
+    /// Space previews the card whichever view in it has the keys.
+    override func sendEvent(_ event: NSEvent) {
+        guard event.isPreviewKeyDown else { return super.sendEvent(event) }
+        if !event.isARepeat, !isClosing { onPreview?() }
+    }
+
     override func close() {
         guard !isClosing else { return }
         isClosing = true

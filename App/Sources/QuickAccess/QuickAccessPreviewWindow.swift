@@ -51,6 +51,13 @@ final class QuickAccessPreviewWindow: NSPanel {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Space closes the preview. Holding down the Space that opened it must not, so repeats are
+    /// dropped.
+    override func sendEvent(_ event: NSEvent) {
+        guard event.isPreviewKeyDown else { return super.sendEvent(event) }
+        if !event.isARepeat { close() }
+    }
+
     override func close() {
         onClose?()
         super.close()

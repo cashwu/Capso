@@ -152,9 +152,7 @@ private final class HistoryNSWindow: NSWindow, QLPreviewPanelDataSource, @precon
     /// on the Export button at the top, which Space would press.
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, event.keyCode == 48 { return }
-        if event.type == .keyDown, event.keyCode == 49,
-           event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-           let space = quickLook.space {
+        if event.isPreviewKeyDown, let space = quickLook.space {
             // Holding Space would open and close the preview over and over.
             if !event.isARepeat { space() }
             return

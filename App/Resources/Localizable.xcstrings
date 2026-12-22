@@ -29360,72 +29360,72 @@
         }
       }
     },
-    "Double-click to preview" : {
+    "Double-click, or click and press Space, to preview" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Doppelklicken für Vorschau"
+            "value" : "Für Vorschau doppelklicken oder klicken und Leertaste drücken"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Haz doble clic para previsualizar"
+            "value" : "Haz doble clic, o haz clic y pulsa la barra espaciadora, para previsualizar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Double-cliquez pour prévisualiser"
+            "value" : "Double-cliquez, ou cliquez puis appuyez sur la barre d'espace, pour prévisualiser"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fai doppio clic per l'anteprima"
+            "value" : "Fai doppio clic, oppure fai clic e premi la barra spaziatrice, per l'anteprima"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ダブルクリックでプレビュー"
+            "value" : "ダブルクリック、またはクリックしてスペースキーでプレビュー"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이중 클릭하여 미리보기"
+            "value" : "이중 클릭하거나, 클릭한 후 스페이스 바를 눌러 미리보기"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clique duas vezes para pré-visualizar"
+            "value" : "Clique duas vezes, ou clique e pressione a barra de espaço, para pré-visualizar"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дважды нажмите для просмотра"
+            "value" : "Для просмотра дважды нажмите или нажмите один раз, а затем пробел"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Önizlemek için çift tıklayın"
+            "value" : "Önizlemek için çift tıklayın veya tıklayıp boşluk tuşuna basın"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "双击预览"
+            "value" : "双击，或单击后按空格键预览"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按兩下以預覽"
+            "value" : "按兩下，或按一下後按空白鍵以預覽"
           }
         }
       }
