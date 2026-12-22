@@ -104,3 +104,25 @@ xcodebuild test -project Capso.xcodeproj -scheme Capso -configuration Debug CODE
 - 新增或修改的測試沒有讀寫使用者的歷史、設定或剪貼簿。
 - sub-agent review 成立的問題都已修正。
 - 設計、task 與術語文件已同步。
+
+## 7. 安裝版本的版本號與 tag
+
+建置要安裝到 `/Applications` 的版本時適用；平常驗證用的 Debug 建置不用。
+
+| 項目 | 格式 | 範例 |
+|---|---|---|
+| 版本號 | 沿用 `project.yml` 的 `MARKETING_VERSION` | `1.4.1` |
+| build 號 | `<CURRENT_PROJECT_VERSION>.<建置日期>` | `78.20261221` |
+| git tag | `cash-<版本號>-<建置日期>` | `cash-1.4.1-20261221` |
+
+同一天的第二版起，build 號與 tag 都在最後加上 `.2`、`.3`，例如 `78.20261221.2`、`cash-1.4.1-20261221.2`。
+
+- build 號在建置時以參數傳入，不寫進 `project.yml`。原因：上游每次發版都會改這個檔案的版本欄位，寫進去會讓每次合併都衝突。在 Release 建置的 `xcodebuild` 指令加上這個參數（fish）：
+
+  ```fish
+  CURRENT_PROJECT_VERSION=(string match -rg 'CURRENT_PROJECT_VERSION: "([^"]+)"' < project.yml).(date +%Y%m%d)
+  ```
+
+- 從已 commit、沒有未提交修改的狀態建置，安裝後在該 commit 打附註 tag（`git tag -a`）。原因：tag 要能對應到實際安裝的程式碼。
+- tag 不用 `v` 開頭。原因：push `v*` 會觸發上游的發版流程（`.github/workflows/build-release.yml`），也會和官方的 tag 混淆。
+- push tag 和 `git push` 一樣，要先取得使用者同意。
