@@ -103,6 +103,16 @@ struct PreferencesView: View {
                 }
             }
             Spacer()
+            Text(viewModel.appVersion)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .textSelection(.enabled)
+                .accessibilityLabel("Version")
+                .accessibilityValue(Text(verbatim: viewModel.appVersion))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 8)

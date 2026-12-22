@@ -170,39 +170,6 @@ struct GeneralSettingsView: View {
                     }
                 }
             }
-
-            SettingGroup(title: "About") {
-                SettingCard {
-                    SettingRow(label: "Version") {
-                        Text(viewModel.appVersion)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.tertiary)
-                            .fontDesign(.monospaced)
-                    }
-                    SettingRow(label: "Report a Bug", sublabel: "Found something broken?", showDivider: true) {
-                        ExternalLinkButton(title: "Report", icon: "ladybug") {
-                            openURL("https://github.com/lzhgus/Capso/issues/new?template=bug_report.yml&labels=bug")
-                        }
-                    }
-                    SettingRow(label: "Request a Feature", sublabel: "Have an idea?", showDivider: true) {
-                        ExternalLinkButton(title: "Request", icon: "lightbulb") {
-                            openURL("https://github.com/lzhgus/Capso/issues/new?template=feature_request.yml&labels=enhancement")
-                        }
-                    }
-                    SettingRow(label: "Source Code", sublabel: "View on GitHub", showDivider: true) {
-                        ExternalLinkButton(title: "Open", icon: "chevron.left.forwardslash.chevron.right") {
-                            openURL("https://github.com/lzhgus/Capso")
-                        }
-                    }
-                    SettingRow(label: "Follow on X", sublabel: "Updates from @lzhgus", showDivider: true) {
-                        ExternalLinkButton(title: "Follow", icon: "at") {
-                            openURL("https://x.com/lzhgus")
-                        }
-                    }
-                }
-            }
-
-            MoreAppsSection()
         }
         .sheet(isPresented: $showingAutomationURLs) {
             AutomationURLsSheetView(isPresented: $showingAutomationURLs)
@@ -230,11 +197,6 @@ struct GeneralSettingsView: View {
     private func shortcutDescription(for name: KeyboardShortcuts.Name) -> String? {
         guard let shortcut = KeyboardShortcuts.getShortcut(for: name) else { return nil }
         return shortcut.description
-    }
-
-    private func openURL(_ string: String) {
-        guard let url = URL(string: string) else { return }
-        NSWorkspace.shared.open(url)
     }
 
     private func openDiagnosticLogs() {
