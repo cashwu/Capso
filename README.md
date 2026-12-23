@@ -1,12 +1,12 @@
 <p align="right">
-  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a>
+  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a>
 </p>
 
 # Capso
 
-**Open-source screenshot, annotation, and non-destructive screen recording studio for macOS.**
+**A free, open-source screenshot tool for macOS — with built-in annotation, OCR, and screen recording.**
 
-A native, feature-rich alternative to CleanShot X and Screen Studio. Built with Swift 6.0, SwiftUI, and Metal for macOS 15.0+.
+A native, feature-rich alternative to CleanShot X. Built with Swift 6.0, SwiftUI, and Metal for macOS 15.0+.
 
 [![macOS 15+](https://img.shields.io/badge/macOS-15.0%2B-blue)](https://www.apple.com/macos/)
 [![Swift 6.0](https://img.shields.io/badge/Swift-6.0-orange)](https://swift.org)
@@ -87,16 +87,7 @@ Capso exists to give back to the macOS community and to show what a modern, modu
 - **Scrolling capture** — stitch long webpages, chat threads, and documents into one seamless image
 - **Quick Access** — floating preview with copy, save, annotate, OCR, translate, cloud share, pin, and a drag handle for dropping directly into other apps
 
-### Screen Recording & Non-Destructive Video Editor
-- **Video (MP4 / HEVC)** and **GIF** recording with system audio + microphone capture, countdown overlay, pause/restart controls, and reusable `.capso` project bundles
-- **Metal GPU Motion Blur & Vector Cursors** — 4-level Metal motion blur (Off / Subtle / Medium / Strong), 9 crisp resolution-independent vector cursors, scalable cursor size (`0.5×–2.5×`), and cursor smoothing
-- **Independent Webcam Track** — recorded to its own `camera.mov` stream so you can change shape (circle, rounded rect, square), corner, size, and **Shrink on Zoom** *after* recording — plus live fullscreen presentation mode
-- **4-Lane Non-Destructive Timeline** — Cut, Zoom (with smart suggestions), Privacy Blur (locked accurately through zoom), and pitch-preserved **Speed Segments (`0.25×–8×`)** with optional audio mute
-- **Audio Studio** — centered audio waveform, one-click **Cut Silences**, and **Normalize Audio** (`-18 dBFS` with soft anti-clipping limiter)
-- **Lossless Keystrokes & Video Captions** — toggle recorded keystrokes (`Shortcuts Only`, position, size, style) post-recording; auto-generate captions on-device with Apple Speech or import/export SRT & VTT with burned-in styles (`Pill`, `Outline`, `Light`) that automatically dodge keystroke badges
-- **Multi-Aspect Canvas & Backgrounds** — `Auto`, `16:9`, `4:3`, `1:1`, `4:5`, `9:16` with 6 curated gradients, Liquid Glass, soft shadows, and single-pass export
-
-### Annotation Editor
+### Annotation Editor & Auto-Redact
 - **12 built-in tools** — Select, Arrow (Standard, Filled, Double, Tapered), Line, Rectangle, Ellipse, Text, Highlighter, Redact (Pixelate / Blur / Solid), Counter, Freehand, Spotlight, and **Circular Loupe Magnifier (`M`, `1.5×–4×`)** guaranteed never to leak redacted content
 - **On-device PII Auto-Redact** — Apple Vision scans for emails, phone numbers, card numbers, API keys/JWTs, and IP addresses and redacts them in one click with single-step undo
 - **Precision editing** — nudge selected annotations with arrow keys (`1pt` / `⇧` `10pt`), save style presets, crop, undo/redo, and annotate in place
@@ -116,43 +107,71 @@ Capso exists to give back to the macOS community and to show what a modern, modu
 - **Built-in actions** — filter captures, copy, save, show in Finder, and delete without leaving Capso
 - **Retention controls** — keep history automatically and choose how long entries stay around
 
-### More
+### Pin to Screen & More
 - **Pin to Screen** — float screenshots as always-on-top windows with lock/click-through mode
 - **Global keyboard shortcuts** — fully configurable
 - **Preferences** — comprehensive settings with Apple Liquid Glass design
 - **Localization** — English, Simplified Chinese, Traditional Chinese, Japanese, Korean, German, French, Spanish, Italian, Brazilian Portuguese, Russian, Turkish
 
-### Cloud Sharing (Optional)
-- **Bring-your-own storage** — point Capso at your own Cloudflare R2 bucket; we never run a hosted service
-- **One-click upload** — click the cloud icon in Quick Access, or use the **⌥⇧0** shortcut to capture-and-share in one step
-- **History integration** — upload past captures from the History window, or copy any previously-shared link with one click
-- **Setup wizard** in Preferences → Cloud Share — 5-minute guided R2 configuration, with Test Connection and Reset
-- **Zero project cost** — your captures, your storage, your bill (R2 has 10 GB free + zero egress fees)
-- Future provider support: Backblaze B2, AWS S3, generic S3-compatible — coming in a future release
+### Built-In Screen Recording & Non-Destructive Video Editor
+- **Video (MP4 / HEVC)** and **GIF** recording with system audio + microphone capture, countdown overlay, pause/restart controls, and reusable `.capso` project bundles
+- **Metal GPU Motion Blur & Vector Cursors** — 4-level Metal motion blur (Off / Subtle / Medium / Strong), 9 crisp resolution-independent vector cursors, scalable cursor size (`0.5×–2.5×`), and cursor smoothing
+- **Independent Webcam Track** — recorded to its own `camera.mov` stream so you can change shape (circle, rounded rect, square), corner, size, and **Shrink on Zoom** *after* recording — plus live fullscreen presentation mode
+- **4-Lane Non-Destructive Timeline** — Cut, Zoom (with smart suggestions), Privacy Blur (locked accurately through zoom), and pitch-preserved **Speed Segments (`0.25×–8×`)** with optional audio mute
+- **Audio Studio** — centered audio waveform, one-click **Cut Silences**, and **Normalize Audio** (`-18 dBFS` with soft anti-clipping limiter)
+- **Lossless Keystrokes & Video Captions** — toggle recorded keystrokes (`Shortcuts Only`, position, size, style) post-recording; auto-generate captions on-device with Apple Speech or import/export SRT & VTT with burned-in styles (`Pill`, `Outline`, `Light`) that automatically dodge keystroke badges
+- **Multi-Aspect Canvas & Backgrounds** — `Auto`, `16:9`, `4:3`, `1:1`, `4:5`, `9:16` with 6 curated gradients, Liquid Glass, soft shadows, and single-pass export
 
-<p align="center">
-  <img src=".github/assets/recording-editor.jpg" alt="Non-Destructive Recording Editor" width="720"><br>
-  <em>Non-destructive recording editor — 4-lane timeline (Cut, Zoom, Blur, Speed), audio waveform, vector cursors, camera track, keystrokes, and burned-in captions</em>
-</p>
+### Cloud Sharing (Optional)
+- **Bring-your-own storage** — point Capso at your own Cloudflare R2, AWS S3, Tencent Cloud COS, or Alibaba Cloud OSS bucket; we never run a hosted service
+- **One-click upload** — click the cloud icon in Quick Access, press **⌘U** in the annotation editor or All-in-One to share the marked-up image, or use the **⌥⇧0** shortcut to capture-and-share in one step
+- **History integration** — upload past captures from the History window, or copy any previously-shared link with one click
+- **Setup wizard** in Preferences → Cloud Share — 5-minute guided configuration, with Test Connection and Reset
+- **Zero project cost** — your captures, your storage, your bill (R2 has 10 GB free + zero egress fees)
 
 <p align="center">
   <img src=".github/assets/all-in-one.jpg" alt="All-in-One Capture HUD" width="720"><br>
-  <em>Unified All-in-One capture HUD — single-panel 12-tool toolbar with inline Loupe, redaction, and contextual controls</em>
+  <em>Unified All-in-One capture HUD — select, annotate, magnify, or redact before saving</em>
 </p>
 
 <p align="center">
-  <img src=".github/assets/magnifier.jpg" alt="Pixel Magnifier and Color Picker" width="540"><br>
+  <img src=".github/assets/magnifier.jpg" alt="13×13 Pixel Magnifier and Color Picker" width="720"><br>
   <em>13×13 pixel magnifier with live sRGB HEX / RGB color picker during selection</em>
 </p>
 
 <p align="center">
   <img src=".github/assets/annotation.jpeg" alt="Annotation Editor" width="720"><br>
-  <em>Annotation editor — on-device PII Auto-Redact, 2× circular Loupe magnifier, tapered arrows, and numbered counters</em>
+  <em>In-place & full annotation editor — tapered arrows, 2× circular Loupe magnifier, shapes, and counters</em>
+</p>
+
+<p align="center">
+  <img src=".github/assets/auto-redact.jpg" alt="One-Click On-Device PII Auto-Redact" width="720"><br>
+  <em>One-click on-device PII Auto-Redact — Apple Vision detects and hides emails and secrets locally</em>
 </p>
 
 <p align="center">
   <img src=".github/assets/beautify.jpeg" alt="Screenshot Beautification" width="720"><br>
-  <em>Screenshot beautification — curated gradients, Liquid Glass, multi-aspect ratios, Auto Balance, and soft shadows</em>
+  <em>Screenshot beautification — curated gradients, Liquid Glass, rounded corners, and soft shadows</em>
+</p>
+
+<p align="center">
+  <img src=".github/assets/ocr.jpg" alt="Instant and Visual OCR" width="720"><br>
+  <em>On-device OCR & QR recognition — extract and copy text straight from any screen region</em>
+</p>
+
+<p align="center">
+  <img src=".github/assets/quick-access.jpg" alt="Quick Access Floating Preview" width="720"><br>
+  <em>Quick Access floating preview — copy, save, annotate, OCR, pin, or drag directly into any app</em>
+</p>
+
+<p align="center">
+  <img src=".github/assets/pin.jpg" alt="Pin to Screen" width="720"><br>
+  <em>Pin to Screen — keep reference captures floating always-on-top with click-through lock mode</em>
+</p>
+
+<p align="center">
+  <img src=".github/assets/recording-editor.jpg" alt="Built-In Non-Destructive Recording Editor" width="720"><br>
+  <em>Bonus: built-in screen recording & non-destructive 4-lane video editor (Cut, Zoom, Blur, Speed, Audio, Captions)</em>
 </p>
 
 ## Comparison
@@ -160,13 +179,13 @@ Capso exists to give back to the macOS community and to show what a modern, modu
 | | CleanShot X | Shottr | Cap | **Capso** |
 |---|---|---|---|---|
 | Screenshots & Scrolling | Full | Full | Basic | **Full** |
-| All-in-One HUD & Magnifier | Yes | Magnifier only | No | **Yes** |
-| Screen Recording | Video + GIF | No | Video + GIF | **Video + GIF** |
+| All-in-One HUD & 13×13 Magnifier | Yes | Magnifier only | No | **Yes** |
+| Annotation & 2× Loupe | Advanced | Advanced | Basic | **Advanced (12 tools + Loupe)** |
+| On-Device PII Auto-Redact & QR OCR | Manual | OCR + QR | No | **Yes (On-device Vision)** |
+| Pin to Screen & Beautify | Yes | Pin only | Beautify only | **Yes** |
+| Built-in Screen Recording | Video + GIF | No | Video + GIF | **Video + GIF** |
 | Non-Destructive Video Editor | Basic trim | No | Yes | **Full (Motion Blur, Zoom, Speed, Captions)** |
 | Independent Webcam Track | Overlay only | No | Yes | **Yes (Shrink on Zoom)** |
-| PII Auto-Redact & QR OCR | Manual | OCR + QR | No | **Yes (On-device Vision)** |
-| Annotation & Loupe | Advanced | Advanced | Basic | **Advanced (12 tools + Loupe)** |
-| Pin to Screen & Beautify | Yes | Pin only | Beautify only | **Yes** |
 | Native Swift | Yes | Yes | No (Tauri) | **Yes (Swift 6 + Metal)** |
 | Open Source | No | No | Partial | **Yes (MIT)** |
 | Price | $29 | $8 | $58 | **Free** |
@@ -250,7 +269,7 @@ The package split means you can embed, for example, `CaptureKit` or `AnnotationK
 - Ruler and image overlay annotation tools
 - Emoji support and custom fonts in text annotations
 - Raycast / Apple Shortcuts integration
-- Additional S3-compatible cloud share providers (Backblaze B2, AWS S3)
+- Additional S3-compatible cloud share providers (e.g. Backblaze B2)
 
 See [open issues](https://github.com/lzhgus/Capso/issues) for current priorities and [GitHub Releases](https://github.com/lzhgus/Capso/releases) for version history. Contributions welcome!
 
@@ -270,10 +289,6 @@ Thanks to everyone who has contributed to Capso.
   <a href="https://github.com/lzhgus/Capso/graphs/contributors">
     <img src="https://contrib.rocks/image?repo=lzhgus/Capso" alt="Capso contributors">
   </a>
-</p>
-
-<p align="center">
-  <sub>Also credited as co-author: <a href="https://github.com/thanhthai3010">@thanhthai3010</a></sub>
 </p>
 
 <p align="center">

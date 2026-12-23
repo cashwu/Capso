@@ -54,15 +54,19 @@ final class HistoryCoordinator {
     private var annotationWindow: AnnotationEditorWindow?
     private var pinnedControllers: [PinnedScreenshotController] = []
     private let dragFileStore = QuickAccessDragFileStore()
+    private let networkPolicy: NetworkPolicy
     private var dragFileURLs: [UUID: URL] = [:]
     private var dragPreparationTasks: [UUID: Task<Void, Never>] = [:]
-    /// The last edit of each entry, which writes its image in the background.
-    private var imageReplacementTasks: [UUID: Task<Void, Never>] = [:]
     private var pendingCloudURLs = PendingHistoryCloudURLTracker()
     private var pdfImportTask: Task<Void, Never>?
+    /// How often each entry's image was replaced. A link belongs to the revision that was uploaded.
+    private var imageRevisions: [UUID: Int] = [:]
+    /// Image replacements run one after another, so the last one requested wins.
+    private var imageReplacement: Task<Bool, Never>?
 
-    init(settings: AppSettings, store: HistoryStore? = nil) {
+    init(settings: AppSettings, store: HistoryStore? = nil, networkPolicy: NetworkPolicy = .process) {
         self.settings = settings
+        self.networkPolicy = networkPolicy
         self.store = store ?? (try? HistoryStore())
     }
 
@@ -563,8 +567,10 @@ final class HistoryCoordinator {
 
     /// Persist the cloud-share URL for a history entry after a successful upload.
     /// Can be called from any context (e.g. QuickAccess upload callback).
-    func setCloudURL(id: UUID, url: String) {
-        guard let store else { return }
+    /// `imageRevision` is the revision that was uploaded; 0 is the image as captured.
+    /// The link is dropped if the image was replaced since.
+    func setCloudURL(id: UUID, url: String, imageRevision: Int = 0) {
+        guard let store, imageRevisions[id, default: 0] == imageRevision else { return }
         do {
             if try store.setCloudURL(id: id, url: url) {
                 pendingCloudURLs.completePersistence(id: id)
@@ -596,11 +602,12 @@ final class HistoryCoordinator {
             throw ShareError.unknown("Source file not found")
         }
 
+        let imageRevision = imageRevisions[entry.id, default: 0]
         let prepared = try await prepareUpload(sourceURL: sourceURL, mode: entry.captureMode)
         defer { prepared.removeTemporaryFile() }
 
         let cloudURL = try await coord.upload(file: prepared.url, contentType: prepared.contentType)
-        setCloudURL(id: entry.id, url: cloudURL.absoluteString)
+        setCloudURL(id: entry.id, url: cloudURL.absoluteString, imageRevision: imageRevision)
         return cloudURL
     }
 
@@ -1017,13 +1024,11 @@ final class HistoryCoordinator {
         let originalURLs = screenshots.map(fullImageURL)
         let output = settings.screenshotOutputOptions
         let template = settings.screenshotFilenameTemplate
-        // These may still be replacing an original after an edit.
-        let pendingEdits = screenshots.compactMap { imageReplacementTasks[$0.id] }
+        // Edits may still be replacing an original; replacements run in order, so the last one covers all.
+        let pendingEdit = imageReplacement
 
         return try await Task.detached(priority: .userInitiated) {
-            for edit in pendingEdits {
-                await edit.value
-            }
+            _ = await pendingEdit?.value
             // Apart from the drag files, which are deleted by path: a shared file could take
             // the name of an outdated one and be deleted in its place.
             let store = QuickAccessDragFileStore(
@@ -1087,7 +1092,7 @@ final class HistoryCoordinator {
             screenshotOutput: settings.screenshotOutputOptions,
             screenshotFilenameTemplate: settings.screenshotFilenameTemplate,
             onSave: { [weak self] rendered in
-                self?.replaceImage(for: entry, with: rendered, pixelScale: pixelScale)
+                _ = self?.replaceImage(for: entry, with: rendered, pixelScale: pixelScale)
                 self?.annotationWindow = nil
                 return true
             },
@@ -1106,6 +1111,26 @@ final class HistoryCoordinator {
                 )
                 self?.annotationWindow = nil
             },
+            onUpload: { [weak self] rendered in
+                guard let self, let editor = self.annotationWindow else { return false }
+                guard let url = await EditedImageUpload.uploadFromEditor(
+                    rendered,
+                    pixelScale: pixelScale,
+                    output: self.settings.screenshotOutputOptions,
+                    using: self.shareCoordinator,
+                    networkPolicy: self.networkPolicy,
+                    editor: editor
+                ) else { return false }
+                // Saved or discarded meanwhile: the entry must keep that outcome.
+                guard self.annotationWindow === editor else { return false }
+                let saved = await self.replaceImage(
+                    for: entry, with: rendered, pixelScale: pixelScale, cloudURL: url.absoluteString
+                ).value
+                if !saved {
+                    EditedImageUpload.showFailure(String(localized: "Failed to save screenshot"), editor: editor)
+                }
+                return saved
+            },
             onClose: { [weak self] in
                 self?.annotationWindow = nil
             }
@@ -1114,45 +1139,70 @@ final class HistoryCoordinator {
         window.show()
     }
 
-    private func replaceImage(for entry: HistoryEntry, with image: CGImage, pixelScale: CGFloat) {
-        guard isScreenshot(entry),
-              let store,
-              let fullURL = fullImageURL(for: entry),
-              let thumbnailURL = thumbnailURL(for: entry) else { return }
-
-        imageReplacementTasks[entry.id] = Task.detached(priority: .utility) {
-            guard let pngData = ImageUtilities.pngData(from: image, pixelScale: pixelScale) else { return }
-            do {
-                try pngData.write(to: fullURL, options: [.atomic])
-                if let thumbnailData = ThumbnailGenerator.generateThumbnail(from: image) {
-                    try thumbnailData.write(to: thumbnailURL, options: [.atomic])
-                }
-
-                let updated = HistoryEntry(
-                    id: entry.id,
-                    createdAt: entry.createdAt,
-                    captureMode: entry.captureMode,
-                    imageWidth: image.width,
-                    imageHeight: image.height,
-                    sourceAppName: entry.sourceAppName,
-                    sourceAppBundleID: entry.sourceAppBundleID,
-                    sourceWindowTitle: entry.sourceWindowTitle,
-                    thumbnailFileName: entry.thumbnailFileName,
-                    fullImageFileName: entry.fullImageFileName,
-                    annotationFileName: entry.annotationFileName,
-                    fileSize: Int64(pngData.count),
-                    // The edited bitmap no longer matches any existing uploaded object.
-                    cloudURL: nil
-                )
-                try store.update(updated)
-                await MainActor.run {
-                    self.clearDragFileCache(for: entry)
-                    self.loadEntries()
-                }
-            } catch {
-                return
-            }
+    /// Replaces an entry's image. `cloudURL` is the link to `image` itself; a link to the
+    /// previous bitmap no longer applies. The task returns whether the entry was updated.
+    @discardableResult
+    func replaceImage(
+        for entry: HistoryEntry,
+        with image: CGImage,
+        pixelScale: CGFloat,
+        cloudURL: String? = nil
+    ) -> Task<Bool, Never> {
+        guard isScreenshot(entry), let store, let fullURL = fullImageURL(for: entry) else {
+            return Task { false }
         }
+        let thumbnailURL = fullURL.deletingLastPathComponent().appendingPathComponent(entry.thumbnailFileName)
+        let previous = imageReplacement
+        // Counted at both ends: an upload that starts in between may read either image.
+        imageRevisions[entry.id, default: 0] += 1
+
+        let task = Task { () -> Bool in
+            _ = await previous?.value
+            let saved = await Task.detached(priority: .userInitiated) { () -> Bool in
+                guard let pngData = ImageUtilities.pngData(from: image, pixelScale: pixelScale) else { return false }
+                do {
+                    let previousData = try Data(contentsOf: fullURL)
+                    try pngData.write(to: fullURL, options: [.atomic])
+                    let updated = HistoryEntry(
+                        id: entry.id,
+                        createdAt: entry.createdAt,
+                        captureMode: entry.captureMode,
+                        imageWidth: image.width,
+                        imageHeight: image.height,
+                        sourceAppName: entry.sourceAppName,
+                        sourceAppBundleID: entry.sourceAppBundleID,
+                        sourceWindowTitle: entry.sourceWindowTitle,
+                        thumbnailFileName: entry.thumbnailFileName,
+                        fullImageFileName: entry.fullImageFileName,
+                        annotationFileName: entry.annotationFileName,
+                        fileSize: Int64(pngData.count),
+                        cloudURL: cloudURL
+                    )
+                    do {
+                        try store.update(updated)
+                    } catch {
+                        // Keep the image and the stored link in step.
+                        try? previousData.write(to: fullURL, options: [.atomic])
+                        throw error
+                    }
+                } catch {
+                    print("Failed to replace history image: \(error)")
+                    return false
+                }
+                if let thumbnailData = ThumbnailGenerator.generateThumbnail(from: image) {
+                    try? thumbnailData.write(to: thumbnailURL, options: [.atomic])
+                }
+                return true
+            }.value
+            imageRevisions[entry.id, default: 0] += 1
+            if saved {
+                clearDragFileCache(for: entry)
+                loadEntries()
+            }
+            return saved
+        }
+        imageReplacement = task
+        return task
     }
 
     func isScreenshot(_ entry: HistoryEntry) -> Bool {
