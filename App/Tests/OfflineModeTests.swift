@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class OfflineModeTests: XCTestCase {
     private func makeSettings(_ name: String) -> (AppSettings, UserDefaults, String) {
-        let suite = "OfflineModeTests.\(name).\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("OfflineModeTests.\(name)")
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return (AppSettings(defaults: defaults), defaults, suite)

@@ -348,8 +348,8 @@ private struct Fixture {
     private let clipboard = NSPasteboard.general.string(forType: .string)
 
     init(destination: StubDestination, offline: Bool = false) throws {
-        suite = "AnnotationEditorUploadTests.\(UUID().uuidString)"
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        suite = temporaryDefaultsSuite("AnnotationEditorUploadTests")
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("AnnotationEditorUploadTests.\(UUID().uuidString)", isDirectory: true)
         let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         settings.historyEnabled = true
         let policy = NetworkPolicy(isOffline: offline)

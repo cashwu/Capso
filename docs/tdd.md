@@ -26,7 +26,7 @@
   | 邊界 | 測試時的做法 |
   |---|---|
   | 截圖歷史 | `HistoryStore(directory:)` 指向暫存目錄，並傳入 `HistoryCoordinator(settings:store:)`。省略 `store` 會開啟使用者真實的歷史 |
-  | 設定 | `AppSettings(defaults:)` 搭配以 UUID 命名的 `UserDefaults(suiteName:)`，結束後移除 |
+  | 設定 | `AppSettings(defaults:)` 搭配 `UserDefaults(suiteName: temporaryDefaultsSuite("測試名稱"))`。不直接用 UUID 當 suite 名稱：plist 會寫進 `~/Library/Preferences`，`removePersistentDomain` 只清空內容，空檔會一直累積 |
   | 剪貼簿 | 自建名稱的 `NSPasteboard`，不用 `.general` |
   | 系統面板 | 可替換的呈現介面，例如 `SavePanelPresentation`；不開出真的面板 |
   | 游標位置 | 注入 `pointerLocation`，不移動真實游標 |

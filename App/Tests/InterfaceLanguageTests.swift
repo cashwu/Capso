@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class InterfaceLanguageTests: XCTestCase {
-    private let domain = "InterfaceLanguageTests.\(UUID().uuidString)"
+    private let domain = temporaryDefaultsSuite("InterfaceLanguageTests")
     private lazy var defaults = UserDefaults(suiteName: domain)!
 
     private func makeLanguage(_ global: [String], launch: String = "en") -> InterfaceLanguage {

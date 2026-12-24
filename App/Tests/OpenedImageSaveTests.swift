@@ -142,7 +142,7 @@ final class OpenedImageSaveTests: XCTestCase {
     // MARK: - Helpers
 
     private func makeCoordinatorWithTempExport() throws -> (CaptureCoordinator, AppSettings, URL) {
-        let suiteName = "OpenedImageSaveTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("OpenedImageSaveTests")
         let settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         let exportDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("capso-openedimagesave-\(UUID().uuidString)")

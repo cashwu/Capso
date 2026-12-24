@@ -317,7 +317,7 @@ final class QuickAccessSwipeGestureTests: XCTestCase {
     }
 
     private func makeSettings(autoCloseInterval: Int?) throws -> AppSettings {
-        let suiteName = "QuickAccessSwipeGestureTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("QuickAccessSwipeGestureTests")
         suiteNames.append(suiteName)
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)

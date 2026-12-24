@@ -36,7 +36,7 @@ final class PinnedScreenshotWindowPresentationTests: XCTestCase {
     }
 
     func testCoordinatorRoutesClipboardContentToANonactivatingPin() throws {
-        let suiteName = "PinnedScreenshotWindowPresentationTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("PinnedScreenshotWindowPresentationTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         let coordinator = CaptureCoordinator(settings: AppSettings(defaults: defaults))

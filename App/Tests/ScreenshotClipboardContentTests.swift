@@ -273,7 +273,7 @@ final class ScreenshotClipboardContentTests: XCTestCase {
     }
 
     private func makeSettings() -> AppSettings {
-        let suite = "ScreenshotClipboardContentTests.\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("ScreenshotClipboardContentTests")
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return AppSettings(defaults: defaults)

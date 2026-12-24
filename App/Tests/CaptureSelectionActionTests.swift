@@ -32,7 +32,7 @@ final class CaptureSelectionActionTests: XCTestCase {
 
         for activeAction in actions {
             for rejectedAction in actions {
-                let suiteName = "CaptureSelectionActionTests.\(UUID().uuidString)"
+                let suiteName = temporaryDefaultsSuite("CaptureSelectionActionTests")
                 let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
                 defer { defaults.removePersistentDomain(forName: suiteName) }
                 let coordinator = CaptureCoordinator(settings: AppSettings(defaults: defaults))

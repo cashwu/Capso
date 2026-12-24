@@ -462,7 +462,7 @@ struct AppSettingsTests {
 
     @Test("Quick Access card size persists and falls back to Default")
     func quickAccessCardSizePersists() {
-        let suite = "test.quickAccessCardSize.\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("test.quickAccessCardSize")
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)

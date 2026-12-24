@@ -55,10 +55,10 @@ final class HistoryQuickLookTests: XCTestCase {
             },
             reportFailure: { _, _ in XCTFail("A selected original is missing") }
         )
-        suiteName = "HistoryQuickLookTests.\(UUID().uuidString)"
+        suiteName = temporaryDefaultsSuite("HistoryQuickLookTests")
         settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
         settings.screenshotFilenameTemplate = filePrefix
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(suiteName, isDirectory: true)
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("HistoryQuickLookTests.\(UUID().uuidString)", isDirectory: true)
         store = try HistoryStore(directory: directory)
         coordinator = HistoryCoordinator(settings: settings, store: store)
         preview = Preview()

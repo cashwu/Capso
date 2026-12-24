@@ -5,7 +5,7 @@ import Testing
 @Suite("NetworkPolicy")
 struct NetworkPolicyTests {
     private func makeDefaults(_ name: String) -> UserDefaults {
-        let suite = "test.networkPolicy.\(name).\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("test.networkPolicy.\(name)")
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return defaults

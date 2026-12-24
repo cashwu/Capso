@@ -32,7 +32,7 @@ final class RecordingToolbarShortcutTests: XCTestCase {
     }
 
     private func makeHarness() throws -> RecordingToolbarHarness {
-        let suiteName = "RecordingToolbarShortcutTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("RecordingToolbarShortcutTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let settings = AppSettings(defaults: defaults)
         let screen = try XCTUnwrap(NSScreen.main)

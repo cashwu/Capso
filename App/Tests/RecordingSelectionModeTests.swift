@@ -14,7 +14,7 @@ final class RecordingSelectionModeTests: XCTestCase {
     }
 
     func testOverlayRoutesARecordingModeShortcutExactlyOnce() throws {
-        let suiteName = "RecordingSelectionModeTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("RecordingSelectionModeTests")
         defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
         let screen = try XCTUnwrap(NSScreen.main)
@@ -46,7 +46,7 @@ final class RecordingSelectionModeTests: XCTestCase {
     }
 
     func testOverlayLeavesModifiedLetterShortcutsUntouched() throws {
-        let suiteName = "RecordingSelectionModeTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("RecordingSelectionModeTests")
         defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
         let screen = try XCTUnwrap(NSScreen.main)
@@ -144,7 +144,7 @@ final class RecordingSelectionModeTests: XCTestCase {
     }
 
     func testSelectedAreaIsRememberedWhenAutomaticReuseIsOff() throws {
-        let suiteName = "RecordingSelectionModeTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("RecordingSelectionModeTests")
         defer {
             closeRecordingSelectionWindows()
             UserDefaults.standard.removePersistentDomain(forName: suiteName)
@@ -164,7 +164,7 @@ final class RecordingSelectionModeTests: XCTestCase {
     }
 
     func testLastAreaShortcutWorksWithoutAutomaticReuse() async throws {
-        let suiteName = "RecordingSelectionModeTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("RecordingSelectionModeTests")
         defer {
             closeRecordingSelectionWindows()
             UserDefaults.standard.removePersistentDomain(forName: suiteName)
@@ -191,7 +191,7 @@ final class RecordingSelectionModeTests: XCTestCase {
     }
 
     func testFullScreenShortcutShowsRecordingToolbar() async throws {
-        let suiteName = "RecordingSelectionModeTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("RecordingSelectionModeTests")
         defer {
             closeRecordingSelectionWindows()
             UserDefaults.standard.removePersistentDomain(forName: suiteName)
@@ -211,7 +211,7 @@ final class RecordingSelectionModeTests: XCTestCase {
     }
 
     func testDirectFullScreenRecordingSkipsSelectionAndShowsToolbar() async throws {
-        let suiteName = "RecordingSelectionModeTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("RecordingSelectionModeTests")
         defer {
             closeRecordingSelectionWindows()
             UserDefaults.standard.removePersistentDomain(forName: suiteName)

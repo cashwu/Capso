@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class QuickAccessSettingsLayoutTests: XCTestCase {
     func testPickersFitNarrowSettingsContentAndCardSizeUpdates() throws {
-        let suiteName = "QuickAccessSettingsLayoutTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("QuickAccessSettingsLayoutTests")
         defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
         let viewModel = PreferencesViewModel(

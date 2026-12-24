@@ -212,7 +212,7 @@ final class BeautifyUpgradeTests: XCTestCase {
     }
 
     private func withSettings(_ body: (AppSettings) throws -> Void) throws {
-        let suite = "BeautifyUpgradeTests-\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("BeautifyUpgradeTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         try body(AppSettings(defaults: defaults))

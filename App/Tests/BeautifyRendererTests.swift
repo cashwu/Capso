@@ -56,7 +56,7 @@ final class BeautifyRendererTests: XCTestCase {
     }
 
     func testSavedStyleRoundTripsWithBeautifyOff() throws {
-        let suite = "BeautifyStyleTests-\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("BeautifyStyleTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)

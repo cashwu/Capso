@@ -115,7 +115,7 @@ final class TranslationResultUXTests: XCTestCase {
     }
 
     private func makeWindow(autoDismissDelay: TimeInterval) -> TranslationResultWindow {
-        let suiteName = "TranslationResultUXTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("TranslationResultUXTests")
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         let settings = AppSettings(defaults: defaults)

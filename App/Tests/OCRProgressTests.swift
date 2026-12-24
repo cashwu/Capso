@@ -183,7 +183,7 @@ final class OCRProgressTests: XCTestCase {
     /// E12: real Vision. The first run for an app identity can take over a minute.
     /// Visual OCR uses Vision whatever the engine setting is (PaddleOCR-VL E18).
     func testVisualOCRShowsResultsOrSaysThereIsNoText() async throws {
-        let suite = "OCRProgressTests.\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("OCRProgressTests")
         settingsSuite = suite
         let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         settings.ocrOnboardingShown = true

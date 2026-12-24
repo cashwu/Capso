@@ -6,7 +6,7 @@ import XCTest
 @MainActor
 final class MenuBarItemsTests: XCTestCase {
     private let menu = NSMenu()
-    private let suite = "MenuBarItemsTests.\(UUID().uuidString)"
+    private let suite = temporaryDefaultsSuite("MenuBarItemsTests")
     private lazy var defaults = UserDefaults(suiteName: suite)!
     private lazy var content = MenuBarController.MenuContent(
         target: NSObject(),

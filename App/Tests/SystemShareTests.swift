@@ -261,7 +261,7 @@ final class SystemShareTests: XCTestCase {
     }
 
     func testCardPlayingItsCloseAnimationOpensNoPanel() async throws {
-        let suiteName = "SystemShareTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("SystemShareTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)

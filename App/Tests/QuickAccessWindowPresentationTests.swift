@@ -31,7 +31,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
             displayID: screen.displayID
         )
         for position in QuickAccessPosition.allCases {
-            let suite = "QuickAccessWindowPresentationTests.\(UUID().uuidString)"
+            let suite = temporaryDefaultsSuite("QuickAccessWindowPresentationTests")
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             let settings = AppSettings(defaults: defaults)
             settings.quickAccessAutoClose = false
@@ -88,7 +88,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
 
         for cardSize in QuickAccessCardSize.allCases {
             for position in QuickAccessPosition.allCases {
-                let suite = "QuickAccessWindowPresentationTests.\(UUID().uuidString)"
+                let suite = temporaryDefaultsSuite("QuickAccessWindowPresentationTests")
                 let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
                 let settings = AppSettings(defaults: defaults)
                 settings.quickAccessAutoClose = false
@@ -333,7 +333,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
         try XCTSkipUnless(screens.count >= 2, "Requires two displays.")
         let source = screens[0]
         let destination = screens[1]
-        let suiteName = "QuickAccessDisplayTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("QuickAccessDisplayTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let settings = AppSettings(defaults: defaults)
         var pointer = NSPoint(x: destination.frame.midX, y: destination.frame.midY)
@@ -378,7 +378,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
         try XCTSkipUnless(screens.count >= 2, "Requires two displays.")
         let source = screens[0]
         let destination = screens[1]
-        let suiteName = "QuickAccessDisplayTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("QuickAccessDisplayTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let settings = AppSettings(defaults: defaults)
         settings.quickAccessAutoClose = false
@@ -590,7 +590,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
     }
 
     func testShowInFinderRevealsOnlyReadableSavedCapturesAndDismissesCard() throws {
-        let suite = "QuickAccessFinderTests.\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("QuickAccessFinderTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let settings = AppSettings(defaults: defaults)
         settings.quickAccessAutoClose = false
@@ -712,7 +712,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
     }
 
     func testRapidCapturesKeepOnlyFiveVisibleAndDismissiblePreviews() throws {
-        let suiteName = "QuickAccessWindowPresentationTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("QuickAccessWindowPresentationTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let settings = AppSettings(defaults: defaults)
         settings.quickAccessAutoClose = false
@@ -747,7 +747,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
     }
 
     func testCloseAllDuringEntranceStaysClosed() throws {
-        let suiteName = "QuickAccessWindowPresentationTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("QuickAccessWindowPresentationTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let settings = AppSettings(defaults: defaults)
         settings.quickAccessAutoClose = false
@@ -773,7 +773,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
     }
 
     func testReopenDuringCloseAnimationKeepsTheNewPreview() throws {
-        let suiteName = "QuickAccessWindowPresentationTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("QuickAccessWindowPresentationTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let settings = AppSettings(defaults: defaults)
         settings.quickAccessAutoClose = false
@@ -926,7 +926,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
     }
 
     func testCaptureTemporarilyHidesAndRestoresQuickAccessCard() throws {
-        let suiteName = "CaptureQuickAccessVisibilityTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("CaptureQuickAccessVisibilityTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)
         let settings = AppSettings(defaults: defaults)
@@ -957,7 +957,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
     }
 
     func testAsyncCaptureDoesNotRestoreQuickAccessCardClosedDuringCapture() async throws {
-        let suiteName = "CaptureQuickAccessVisibilityTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("CaptureQuickAccessVisibilityTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)
         let settings = AppSettings(defaults: defaults)
@@ -995,7 +995,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
         cardSize: QuickAccessCardSize = .default,
         image: CGImage? = nil
     ) throws -> (QuickAccessWindow, String) {
-        let suiteName = "QuickAccessWindowPresentationTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("QuickAccessWindowPresentationTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)
         let settings = AppSettings(defaults: defaults)
@@ -1036,7 +1036,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
     private func dragFileURLAfterCardCloses(
         _ interact: (DragSourceNSView, QuickAccessWindow) -> Void
     ) throws -> URL {
-        let suiteName = "QuickAccessWindowPresentationTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("QuickAccessWindowPresentationTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
@@ -1081,7 +1081,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
         imageWidths: [Int],
         _ body: @MainActor ([QuickAccessWindow]) async throws -> Void
     ) async throws {
-        let suiteName = "QuickAccessWindowPresentationTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("QuickAccessWindowPresentationTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let settings = AppSettings(defaults: defaults)
         let filePrefix = "QuickAccessSpaceTest-\(UUID().uuidString)"
@@ -1162,7 +1162,7 @@ final class QuickAccessWindowPresentationTests: XCTestCase {
 @MainActor
 final class HistoryWindowShortcutToggleTests: XCTestCase {
     func testToggleShowsHidesAndShowsTheSameHistoryWindow() throws {
-        let suiteName = "HistoryWindowShortcutToggleTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("HistoryWindowShortcutToggleTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)
         let coordinator = HistoryCoordinator(settings: AppSettings(defaults: defaults))

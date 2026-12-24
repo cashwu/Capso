@@ -300,7 +300,7 @@ private struct HistoryHarness {
     }
 
     init() throws {
-        suiteName = "SavePanelPresentationTests.\(UUID().uuidString)"
+        suiteName = temporaryDefaultsSuite("SavePanelPresentationTests")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)
         root = FileManager.default.temporaryDirectory

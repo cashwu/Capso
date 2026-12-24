@@ -93,7 +93,7 @@ final class OpenImageFileTests: XCTestCase {
     // MARK: - Helpers
 
     private func makeCoordinator() -> CaptureCoordinator {
-        let suiteName = "OpenImageFileTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("OpenImageFileTests")
         let settings = AppSettings(defaults: UserDefaults(suiteName: suiteName)!)
         return CaptureCoordinator(settings: settings)
     }

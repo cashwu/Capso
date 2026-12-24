@@ -5,7 +5,7 @@ import Foundation
 @Suite("Interrupted recording marker")
 struct InterruptedRecordingTests {
     private func makeDefaults() -> UserDefaults {
-        let suite = "InterruptedRecordingTests.\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("InterruptedRecordingTests")
         return UserDefaults(suiteName: suite)!
     }
 

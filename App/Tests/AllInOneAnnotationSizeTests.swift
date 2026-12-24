@@ -125,7 +125,7 @@ final class AllInOneAnnotationSizeTests: XCTestCase {
     // MARK: - Beautify
 
     private func makeSettings(autoBeautify: Bool) throws -> AppSettings {
-        let suite = "AllInOneBeautify-\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("AllInOneBeautify")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)

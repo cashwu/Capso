@@ -393,7 +393,7 @@ final class UpdateManagerTests: XCTestCase {
     }
 
     func testOfflineSoftwareUpdaterReadsDefaultsWithoutWritingBack() {
-        let suite = "test.offlineUpdater.\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("test.offlineUpdater")
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }

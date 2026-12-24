@@ -34,7 +34,7 @@ final class QuickAccessSystemShareTests: XCTestCase {
             },
             reportFailure: { [unowned self] count, _ in failedCounts.append(count) }
         )
-        suiteName = "QuickAccessSystemShareTests.\(UUID().uuidString)"
+        suiteName = temporaryDefaultsSuite("QuickAccessSystemShareTests")
         settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
         settings.quickAccessAutoClose = false
         settings.screenshotFilenameTemplate = filePrefix

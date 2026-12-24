@@ -890,7 +890,7 @@ final class CaptureOverlayInteractionTests: XCTestCase {
     }
 
     private func makeSettings() -> (AppSettings, String) {
-        let suiteName = "CaptureOverlayInteractionTests.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsSuite("CaptureOverlayInteractionTests")
         return (AppSettings(defaults: UserDefaults(suiteName: suiteName)!), suiteName)
     }
 

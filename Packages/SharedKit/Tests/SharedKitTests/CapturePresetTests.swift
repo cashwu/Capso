@@ -101,7 +101,7 @@ struct CapturePresetTests {
 
     @Test("AppSettings defaults to freeform preset")
     func settingsDefaultPreset() {
-        let settings = AppSettings(defaults: UserDefaults(suiteName: "test-presets-\(UUID())")!)
+        let settings = AppSettings(defaults: UserDefaults(suiteName: temporaryDefaultsSuite("test-presets"))!)
         #expect(settings.capturePreset == .freeform)
         #expect(settings.customCapturePresets.isEmpty)
         #expect(settings.hiddenBuiltinPresets.isEmpty)
@@ -109,7 +109,7 @@ struct CapturePresetTests {
 
     @Test("AppSettings persists capture preset round-trip")
     func settingsPersistPreset() {
-        let suite = UserDefaults(suiteName: "test-presets-\(UUID())")!
+        let suite = UserDefaults(suiteName: temporaryDefaultsSuite("test-presets"))!
         let settings = AppSettings(defaults: suite)
         settings.capturePreset = .aspectRatio(width: 16, height: 9, name: nil)
 
@@ -119,7 +119,7 @@ struct CapturePresetTests {
 
     @Test("visiblePresets excludes hidden built-ins")
     func visiblePresetsFiltering() {
-        let suite = UserDefaults(suiteName: "test-presets-\(UUID())")!
+        let suite = UserDefaults(suiteName: temporaryDefaultsSuite("test-presets"))!
         let settings = AppSettings(defaults: suite)
         settings.hiddenBuiltinPresets = [.aspectRatio(width: 3, height: 2, name: nil)]
         settings.customCapturePresets = [.fixedSize(width: 800, height: 600, name: "Custom")]

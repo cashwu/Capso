@@ -39,10 +39,10 @@ final class HistorySystemShareTests: XCTestCase {
             },
             reportFailure: { [unowned self] count, _ in failedCounts.append(count) }
         )
-        suiteName = "HistorySystemShareTests.\(UUID().uuidString)"
+        suiteName = temporaryDefaultsSuite("HistorySystemShareTests")
         settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)))
         settings.screenshotFilenameTemplate = filePrefix
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(suiteName, isDirectory: true)
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("HistorySystemShareTests.\(UUID().uuidString)", isDirectory: true)
         store = try HistoryStore(directory: directory)
         coordinator = HistoryCoordinator(settings: settings, store: store)
     }

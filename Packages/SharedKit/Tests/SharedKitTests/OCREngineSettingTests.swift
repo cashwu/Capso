@@ -5,7 +5,7 @@ import Testing
 @Suite("OCR engine setting")
 struct OCREngineSettingTests {
     private func withDefaults(_ body: (UserDefaults) -> Void) {
-        let suite = "test.ocrEngine.\(UUID().uuidString)"
+        let suite = temporaryDefaultsSuite("test.ocrEngine")
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         body(defaults)
