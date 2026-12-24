@@ -186,7 +186,7 @@ final class SettingsSearchTests: XCTestCase {
     func testUniqueDestinations() {
         let keys = SettingsSearch.index.map { [$0.tab.rawValue, $0.group, $0.label] }
         XCTAssertEqual(keys.count, Set(keys).count)
-        XCTAssertEqual(SettingsSearch.index.filter { $0.group == "Customizable Shortcuts" }.count, 21)
+        XCTAssertEqual(SettingsSearch.index.filter { $0.group == "Customizable Shortcuts" }.count, 22)
     }
 
     func testLocalizedDestinationsAreUnique() throws {
@@ -211,8 +211,10 @@ final class SettingsSearchTests: XCTestCase {
             "PermissionSettingsView": .permissions, "ScreenshotSettingsView": .screenshots,
             "RecordingSettingsView": .recording, "QuickAccessSettingsView": .quickAccess,
             "CloudShareSettingsView": .cloudShare, "ExportSettingsView": .export,
-            "OCRSettingsView": .ocr, "ShortcutSettingsView": .shortcuts,
+            "OCRSettingsView": .ocr, "OCREngineSettingRows": .ocr, "ShortcutSettingsView": .shortcuts,
         ]
+        // Row views embedded in a group of another file.
+        let parentGroups = ["OCREngineSettingRows": "Text Recognition"]
         // Conditional rows and the fixed Contextual Shortcuts group use their parent's destination.
         let excluded: [PreferencesTab: Set<String>] = [
             .screenshots: ["Clipboard Format", "Position", "Format", "Color", "Font Size"],
@@ -234,7 +236,7 @@ final class SettingsSearchTests: XCTestCase {
                 .replacing(#/(?m)(?:^|\h)//.*$/#, with: "")
             let tab = tabs[url.deletingPathExtension().lastPathComponent]
             let entries = SettingsSearch.index.filter { $0.tab == tab }
-            var group = ""
+            var group = parentGroups[url.deletingPathExtension().lastPathComponent] ?? ""
             for match in source.matches(of: pattern) {
                 if let title = match.output.1 {
                     group = String(title)

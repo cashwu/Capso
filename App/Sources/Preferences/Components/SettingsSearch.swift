@@ -77,12 +77,6 @@ enum SettingsSearch {
         .init(.general, "Diagnostics", "Diagnostic Logging", "Write local troubleshooting logs when enabled"),
         .init(.general, "Diagnostics", "Diagnostic Logs", "Open Capso's local log folder"),
         .init(.general, "Diagnostics", "Crash Reports", "Open macOS DiagnosticReports"),
-        .init(.general, "About", "Version"),
-        .init(.general, "About", "Report a Bug", "Found something broken?"),
-        .init(.general, "About", "Request a Feature", "Have an idea?"),
-        .init(.general, "About", "Source Code", "View on GitHub"),
-        .init(.general, "About", "Follow on X", "Updates from @lzhgus"),
-        .init(.general, "More Apps", "More Apps", targetsGroup: true),
 
         .init(.permissions, "Privacy & Security", "Screen Recording", "Required for screenshots and recording"),
         .init(.permissions, "Privacy & Security", "Accessibility", "Required for selected text translation"),
@@ -165,8 +159,12 @@ enum SettingsSearch {
         .init(.export, "Opened Images", "When Saving an Opened Image",
               "Applies to images opened from Finder or the Open Image panel"),
 
+        .init(.ocr, "Text Recognition", "Recognition Engine",
+              "Visual OCR, translation, annotation and auto-redact always use Vision",
+              keywords: ["OCR", "Ollama", "PaddleOCR", "Model"]),
         .init(.ocr, "Text Recognition", "Keep Line Breaks", "Preserve original line structure", keywords: ["OCR"]),
         .init(.ocr, "Text Recognition", "Detect Links", "Auto-detect and linkify URLs", keywords: ["OCR"]),
+        .init(.ocr, "Text Recognition", "Primary Language", "Auto-detect if unset", keywords: ["OCR"]),
         .init(.ocr, "Translation", "Target Language", "Language to translate text into"),
         .init(.ocr, "Translation", "Provider",
               keywords: [
@@ -183,6 +181,7 @@ enum SettingsSearch {
         .init(.shortcuts, "Customizable Shortcuts", "Capture Fullscreen"),
         .init(.shortcuts, "Customizable Shortcuts", "Capture Window"),
         .init(.shortcuts, "Customizable Shortcuts", "Capture Text (OCR)"),
+        .init(.shortcuts, "Customizable Shortcuts", "Capture Table"),
         .init(.shortcuts, "Customizable Shortcuts", "Scrolling Capture",
               keywords: ["滚动", "滚动截图", "长截图", "长图", "長截圖", "長圖", "gundong", "long screenshot", "full page"]),
         .init(.shortcuts, "Customizable Shortcuts", "Self-Timer"),
