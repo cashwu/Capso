@@ -44,7 +44,7 @@ Or [build from source](#build-from-source).
 
 > Screen recording, camera, and microphone permissions are required. The app will prompt on first use.
 
-> **Also from the author:** [MacQuit](https://lzhgus.com/app/macquit) quits, force quits, and manages running Mac apps from the menu bar. [Shiguang 拾光](https://shiguang.lzhgus.com/) is a photo viewer that shrinks photos with no visible difference. [Daydreamer](https://lzhgus.com/app/daydreamer) is an open-source eye-care break reminder and screen softener. See all apps at [lzhgus.com](https://lzhgus.com/).
+> **Also from the author:** [MacQuit](https://lzhgus.com/app/macquit) quits, force quits, and manages running Mac apps from the menu bar. [Shiguang 拾光](https://shiguang.lzhgus.com/) is a photo viewer that shrinks photos with no visible difference. [Daydreamer](https://lzhgus.com/app/daydreamer) is an open-source eye-care break reminder and screen softener. [MacWard](https://macward.lzhgus.com/) is an open-source app that shows what AI coding tools can do on your Mac. See all apps at [lzhgus.com](https://lzhgus.com/).
 
 ---
 
@@ -65,7 +65,7 @@ Or [build from source](#build-from-source).
 
 ## Why Open Source?
 
-Every macOS screenshot tool worth using costs money — CleanShot X is $29, Cap is $58. They're excellent apps, but a core productivity feature shouldn't be locked behind a paywall.
+Every macOS screenshot tool worth using costs money — CleanShot X is $29, Cap (cap.so) is $58. They're excellent apps, but a core productivity feature shouldn't be locked behind a paywall.
 
 Capso is our answer: a **fully native, feature-complete alternative** that's free forever, built in the open, and architected so the underlying pieces (CaptureKit, AnnotationKit, OCRKit…) are reusable SPM packages you can drop into your own app.
 
@@ -176,7 +176,7 @@ Capso exists to give back to the macOS community and to show what a modern, modu
 
 ## Comparison
 
-| | CleanShot X | Shottr | Cap | **Capso** |
+| | CleanShot X | Shottr | Cap (cap.so) | **Capso** |
 |---|---|---|---|---|
 | Screenshots & Scrolling | Full | Full | Basic | **Full** |
 | All-in-One HUD & 13×13 Magnifier | Yes | Magnifier only | No | **Yes** |
@@ -342,5 +342,5 @@ If Capso saves you time, a small tip keeps it growing — every bit funds more p
 </p>
 
 <p align="center">
-  <sub>More Mac apps by the author: <a href="https://lzhgus.com/app/macquit">MacQuit</a> · <a href="https://shiguang.lzhgus.com/">Shiguang 拾光</a> · <a href="https://lzhgus.com/app/daydreamer">Daydreamer</a> · <a href="https://lzhgus.com/">lzhgus.com</a></sub>
+  <sub>More Mac apps by the author: <a href="https://lzhgus.com/app/macquit">MacQuit</a> · <a href="https://shiguang.lzhgus.com/">Shiguang 拾光</a> · <a href="https://lzhgus.com/app/daydreamer">Daydreamer</a> · <a href="https://macward.lzhgus.com/">MacWard</a> · <a href="https://lzhgus.com/">lzhgus.com</a></sub>
 </p>

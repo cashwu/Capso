@@ -44,7 +44,7 @@ brew install --cask capso
 
 > 首次使用時需要授予螢幕錄製、攝影機和麥克風權限，App 會自動顯示提示引導你完成。
 
-> **作者的其他 App：**[MacQuit](https://lzhgus.com/app/macquit)，在選單列結束、強制結束和管理執行中的 Mac App；[拾光 Shiguang](https://shiguang.lzhgus.com/zh/)，照片瀏覽與壓縮工具，大幅縮小照片檔案，畫質看不出差別；[Daydreamer](https://lzhgus.com/app/daydreamer)，開源的 macOS 護眼休息與專注工具，提醒你移開視線並柔化螢幕。所有 App 請見 [lzhgus.com](https://lzhgus.com/)。
+> **作者的其他 App：**[MacQuit](https://lzhgus.com/app/macquit)，在選單列結束、強制結束和管理執行中的 Mac App；[拾光 Shiguang](https://shiguang.lzhgus.com/zh/)，照片瀏覽與壓縮工具，大幅縮小照片檔案，畫質看不出差別；[Daydreamer](https://lzhgus.com/app/daydreamer)，開源的 macOS 護眼休息與專注工具，提醒你移開視線並柔化螢幕。[MacWard](https://macward.lzhgus.com/zh/) 是一款開源 App，讓你瞭解 AI 程式開發工具能在你的 Mac 上做什麼。所有 App 請見 [lzhgus.com](https://lzhgus.com/)。
 
 ---
 
@@ -65,7 +65,7 @@ brew install --cask capso
 
 ## 為什麼要做這個？
 
-市面上好用的 macOS 截圖工具都要付費，CleanShot X 賣 $29，Cap 要 $58。它們確實做得很好，但我們認為截圖、錄影這類基本功能，不該被擋在付費牆後面。
+市面上好用的 macOS 截圖工具都要付費，CleanShot X 賣 $29，Cap (cap.so) 要 $58。它們確實做得很好，但我們認為截圖、錄影這類基本功能，不該被擋在付費牆後面。
 
 所以我們做了 Capso：一個功能完整的免費替代方案，完全開源。底層的 CaptureKit、AnnotationKit、OCRKit 等模組都是獨立的 SPM 套件，你可以直接用在自己的專案裡。
 
@@ -178,7 +178,7 @@ Capso 是我們送給 macOS 社群的禮物，也希望它能成為現代 Swift 
 
 ## 功能比較
 
-| | CleanShot X | Shottr | Cap | **Capso** |
+| | CleanShot X | Shottr | Cap (cap.so) | **Capso** |
 |---|---|---|---|---|
 | 截圖與捲動長圖 | 完整 | 完整 | 基本 | **完整** |
 | All-in-One HUD 與 13×13 放大鏡 | 有 | 僅放大鏡 | 無 | **完整** |
@@ -330,5 +330,5 @@ Capso 採用 [MIT 授權條款](LICENSE)。
 </p>
 
 <p align="center">
-  <sub>作者的其他 Mac App： <a href="https://lzhgus.com/app/macquit">MacQuit</a> · <a href="https://shiguang.lzhgus.com/zh/">拾光 Shiguang</a> · <a href="https://lzhgus.com/app/daydreamer">Daydreamer</a> · <a href="https://lzhgus.com/">lzhgus.com</a></sub>
+  <sub>作者的其他 Mac App： <a href="https://lzhgus.com/app/macquit">MacQuit</a> · <a href="https://shiguang.lzhgus.com/zh/">拾光 Shiguang</a> · <a href="https://lzhgus.com/app/daydreamer">Daydreamer</a> · <a href="https://macward.lzhgus.com/zh/">MacWard</a> · <a href="https://lzhgus.com/">lzhgus.com</a></sub>
 </p>

@@ -479,7 +479,7 @@ final class QuickAccessSystemShareTests: XCTestCase {
             targetLanguageDisplay: nil, shareCoordinator: shareCoordinator, autoUpload: false,
             onUploadSucceeded: nil, onCopy: {}, onSave: {}, onSaveAs: {}, onAnnotate: {}, onOCR: {},
             onTranslate: {}, onPin: {}, onPreview: {}, onDragStarted: {}, onDragEnded: { _ in },
-            onSystemShareActiveChanged: { _ in }, onHoverChanged: { _ in }, onClose: {}
+            onSystemShareActiveChanged: { _ in }, onHoverChanged: { _ in }, onClose: {}, onExpand: {}
         )
     }
 

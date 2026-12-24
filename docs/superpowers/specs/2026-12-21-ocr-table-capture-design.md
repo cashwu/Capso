@@ -45,7 +45,7 @@
 
 **觸發與流程**
 
-- **R1 觸發**：選單在「擷取文字（OCR）」下方加入「擷取表格」。快捷鍵 `captureTable` 預設不設定，在設定的快捷鍵頁可以錄製，選單打開時顯示目前的快捷鍵。macOS 26 以前的系統隱藏選單項目（`isHidden`），快捷鍵不作用，快捷鍵頁也不顯示這一列。
+- **R1 觸發**：選單在「擷取文字（OCR）」下方加入「擷取表格」。快捷鍵 `captureTable` 預設不設定，在設定的快捷鍵頁可以錄製，選單打開時顯示目前的快捷鍵。macOS 26 以前的系統不產生這個選單項目，快捷鍵不作用，快捷鍵頁也不顯示這一列。
 - **R2 框選**：和 Instant OCR 相同：第一次使用時先顯示 OCR 的介紹視窗（`ocrOnboardingShown`），框選畫面相同，按 Esc 取消時不顯示提示、不改剪貼簿。
 - **R3 辨識語言**：和擷取文字相同，由 `TextRecognizer.recognitionLanguages(primary:supported:)` 以文字辨識的支援清單計算。`nil` 時讓 Vision 自動偵測；否則把每個代碼轉成 `Locale.Language` 交給 `textRecognitionOptions.recognitionLanguages`，並關閉自動偵測。Vision 不接受這組語言而丟出錯誤時，依 R10 顯示錯誤。只適用 Vision：PaddleOCR-VL 不收語言（[PaddleOCR-VL 辨識引擎設計](2026-12-21-ocr-paddle-engine-design.md) R4）。
 - **R4 進度與最新一次**：和擷取文字共用同一個 `OCRRequestRunner`：0.5 秒後仍沒有結果就顯示「正在辨識文字…」；新的擷取文字或擷取表格開始時，丟棄前一次的結果。「開始」和擷取文字相同，指完成框選；只開啟框選或按 Esc 取消，不影響前一次。新的一次開始時也取消前一次的工作；PaddleOCR-VL 啟動 Ollama 時立即顯示「正在啟動 Ollama…」（[PaddleOCR-VL 辨識引擎設計](2026-12-21-ocr-paddle-engine-design.md) R13、R14）。
@@ -79,7 +79,7 @@
 | App `OCRCoordinator` | 新增 `startTableOCR()`，和 Instant OCR 共用框選與同一個 `runner`；新增 `deliverTable(_:to:)`，把轉換結果寫進剪貼簿並回傳要顯示的提示 |
 | App `KeyboardShortcuts.Name.captureTable` | 新增名稱，預設不設定；加入 `allCapso` |
 | App `AppDelegate` | 註冊快捷鍵（macOS 26 以後才呼叫 `startTableOCR`） |
-| App `MenuBarController` | 新增選單項目；`menuWillOpen` 加上 `captureTable` 的快捷鍵刷新與 macOS 26 以前的隱藏 |
+| App `MenuBarItem`、`MenuBarController` | `MenuBarItem` 新增 `captureTable`，放在「工具」群組的擷取文字之後，可在設定中隱藏或調整順序；`MenuContent` 每次開啟選單時重建項目並帶上快捷鍵，macOS 26 以前不產生這個項目 |
 | App `ShortcutSettingsView` | 新增快捷鍵列（macOS 26 以後） |
 | `Localizable.xcstrings` | 新增「Capture Table」「Copied table」「No table detected」，補齊該檔已支援的所有語言 |
 
@@ -126,7 +126,7 @@ static func deliverTable(_ markdown: String?, to pasteboard: NSPasteboard) -> Ta
 | `OCRCoordinator` 的 Instant OCR、Visual OCR | 改用泛型的 `run`，行為不變 |
 | `OCRProgressTests` 等 `OCRRequestRunner` 的測試 | 呼叫端型別推導不變；需要時補上型別標註 |
 | `SystemScreenshotShortcutsCard.capsoUsesAnySystemKey`（唯一使用 `allCapso` 的地方） | 加入 `captureTable` 後，判斷 Capso 是否用到 ⇧⌘3/4/5 時也會算到它 |
-| `MenuBarController.menuWillOpen` | 加上 `captureTable` 的刷新，否則錄製快捷鍵後選單不會更新 |
+| `MenuBarItemsTests.testDefaultGroupsAndOrder` | 預設順序在 macOS 26 以後包含 `captureTable` |
 
 ## 5. 驗收範例
 

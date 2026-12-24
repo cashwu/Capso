@@ -44,13 +44,13 @@ brew install --cask capso
 
 > 화면 녹화, 카메라, 마이크 권한이 필요합니다. 처음 사용할 때 앱이 안내합니다.
 
-> **제작자의 다른 앱:** [MacQuit](https://lzhgus.com/app/macquit)은 실행 중인 Mac 앱을 메뉴 막대에서 종료, 강제 종료하고 관리하는 앱입니다. [Shiguang 拾光](https://shiguang.lzhgus.com/)은 눈에 띄는 차이 없이 사진 용량을 줄여 주는 사진 뷰어입니다. [Daydreamer](https://lzhgus.com/app/daydreamer)는 눈 휴식과 집중을 돕는 오픈 소스 macOS 앱입니다. 모든 앱은 [lzhgus.com](https://lzhgus.com/)에서 볼 수 있습니다.
+> **제작자의 다른 앱:** [MacQuit](https://lzhgus.com/app/macquit)은 실행 중인 Mac 앱을 메뉴 막대에서 종료, 강제 종료하고 관리하는 앱입니다. [Shiguang 拾光](https://shiguang.lzhgus.com/)은 눈에 띄는 차이 없이 사진 용량을 줄여 주는 사진 뷰어입니다. [Daydreamer](https://lzhgus.com/app/daydreamer)는 눈 휴식과 집중을 돕는 오픈 소스 macOS 앱입니다. [MacWard](https://macward.lzhgus.com/)는 AI 코딩 도구가 Mac에서 어떤 작업을 할 수 있는지 보여 주는 오픈 소스 앱입니다. 모든 앱은 [lzhgus.com](https://lzhgus.com/)에서 볼 수 있습니다.
 
 ---
 
 ## 왜 오픈소스인가요?
 
-쓸 만한 macOS 스크린샷 도구는 대부분 유료입니다. CleanShot X는 $29, Cap은 $58입니다. 둘 다 훌륭한 앱이지만, 이런 핵심 생산성 기능이 꼭 유료여야 할 이유는 없다고 생각했습니다.
+쓸 만한 macOS 스크린샷 도구는 대부분 유료입니다. CleanShot X는 $29, Cap (cap.so)은 $58입니다. 둘 다 훌륭한 앱이지만, 이런 핵심 생산성 기능이 꼭 유료여야 할 이유는 없다고 생각했습니다.
 
 Capso는 그에 대한 우리의 답입니다. **완전한 네이티브 경험과 풍부한 기능을 제공하는 무료 대안**이며, 공개적으로 개발됩니다. CaptureKit, AnnotationKit, OCRKit 같은 핵심 기능은 독립적인 SPM 패키지로 구성되어 있어 여러분의 앱에도 그대로 가져다 쓸 수 있습니다.
 
@@ -160,7 +160,7 @@ Capso는 macOS 커뮤니티에 대한 환원이자, 현대적인 Swift 6 모듈�
 
 ## 비교
 
-| | CleanShot X | Shottr | Cap | **Capso** |
+| | CleanShot X | Shottr | Cap (cap.so) | **Capso** |
 |---|---|---|---|---|
 | 스크린샷 & 스크롤 | Full | Full | Basic | **Full** |
 | 올인원 HUD & 13×13 돋보기 | Yes | 돋보기만 | No | **Yes** |
@@ -310,5 +310,5 @@ Capso가 시간을 아껴줬다면, 작은 후원이 개발의 큰 힘이 됩니
 </p>
 
 <p align="center">
-  <sub>제작자의 다른 Mac 앱: <a href="https://lzhgus.com/app/macquit">MacQuit</a> · <a href="https://shiguang.lzhgus.com/">Shiguang 拾光</a> · <a href="https://lzhgus.com/app/daydreamer">Daydreamer</a> · <a href="https://lzhgus.com/">lzhgus.com</a></sub>
+  <sub>제작자의 다른 Mac 앱: <a href="https://lzhgus.com/app/macquit">MacQuit</a> · <a href="https://shiguang.lzhgus.com/">Shiguang 拾光</a> · <a href="https://lzhgus.com/app/daydreamer">Daydreamer</a> · <a href="https://macward.lzhgus.com/">MacWard</a> · <a href="https://lzhgus.com/">lzhgus.com</a></sub>
 </p>
