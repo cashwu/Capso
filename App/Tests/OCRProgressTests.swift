@@ -188,7 +188,13 @@ final class OCRProgressTests: XCTestCase {
         let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         settings.ocrOnboardingShown = true
         XCTAssertEqual(settings.ocrEngine, .paddleOCRVL)
-        let coordinator = OCRCoordinator(settings: settings, ollama: UnusedOllama())
+        let coordinator = OCRCoordinator(
+            settings: settings,
+            ollama: UnusedOllama(),
+            ocrPrewarmer: OCRPrewarmer(
+                settings: settings, helper: { true }, otherScriptsHelper: {}, prewarm: { true }
+            )
+        )
         func results() -> [NSWindow] { NSApp.windows.filter { $0 is OCROverlayWindow && $0.isVisible } }
         func messages() -> [String] {
             NSApp.windows.compactMap { $0 as? ToastWindow }.filter(\.isVisible).map(\.message)

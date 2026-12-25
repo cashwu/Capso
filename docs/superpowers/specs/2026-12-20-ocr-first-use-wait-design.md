@@ -24,10 +24,9 @@ macOS 更新後，或第一次遇到某類文字時，「擷取文字」要等 2
 
 | 項目 | 原因 |
 |---|---|
-| 在 helper 程序預熱 | 兩個程序同時編譯時，兩邊都失敗，而且該程序之後每次辨識都失敗（P5，2 次都發生） |
 | 改用 CPU、GPU 避開編譯 | 一樣要編譯（P3） |
 | 改用 Ollama 或整合 Glyphnip | 已編譯的 Vision 0.5 秒內完成，問題在首次編譯 |
-| 固定辨識語言，略過第三組模型 | helper 不支援指定語言，也會改變其他語言的結果 |
+| 固定辨識語言，略過第三組模型 | 會改變其他語言的結果 |
 | 逾時與取消 | Vision 的 `perform` 無法中斷；編譯途中放棄，下次仍要等 |
 | 說明「系統更新後首次較久」的文案、進度百分比 | 成功條件只要求看得到辨識中；預熱後很少出現 |
 | 耗時記錄、診斷介面 | 使用者確認問題就是首次等待 |
@@ -39,15 +38,15 @@ macOS 更新後，或第一次遇到某類文字時，「擷取文字」要等 2
 
 | 內容 | 對應 |
 |---|---|
-| 啟動時在主程序預熱 QR 碼偵測，再依序預熱三個模型組，macOS 27 也執行 | 條件 1 |
+| 預熱改用上游的 `OCRPrewarmer`：在 helper 程序預熱中日文與英文組，再於背景預熱其他文字組 | 條件 1 |
 | Instant OCR、Visual OCR 的進度提示 | 條件 2 |
 | 只採用最新一次（使用者選定） | 等待時重複擷取，剪貼簿不會留下較早的結果 |
 | 同步上游、建置並安裝 | 使用者實際用到修正 |
 
 ### 行為規則
 
-- **R1 預熱**：app 正常啟動後在背景執行一次，不分 macOS 版本。先偵測一次 QR 碼（P11），再依中日文、英文、其他的順序預熱三個模型組。每組用一張由程式畫出的文字圖，以和一般擷取相同的設定辨識（`.accurate`、自動語言）。單元測試的 host 不預熱（維持現況）。
-- **R2 預熱失敗**：忽略錯誤並繼續下一步，不顯示訊息，不啟動 helper。
+- **R1 預熱**：沿用上游的 `OCRPrewarmer`（使用者在合併上游時選定，取代 fork 原本的主程序預熱）。用過擷取文字或翻譯後，啟動時在 helper 程序依序預熱中日文與英文組；成功後記下 macOS build（`ocrPrewarmSystemBuild`），同一個 build 不再預熱。成功後另開 helper 在背景用阿拉伯文與天城文樣本預熱其他文字組，沒有辨識會等它：Vision 偶爾會把圖示認成這些文字，會觸發該組編譯（P7）。單元測試的 host 在 `AppDelegate` 提早返回，不預熱。開啟框選時，距上次成功超過 60 秒就再預熱一次：這個 build 還沒預熱過時用 helper，否則在主程序執行。
+- **R2 避免同時編譯**：`.accurate` 辨識在 helper 預熱完成前會等待，主程序不會和 helper 同時編譯（P5）。helper 失敗時記錄次數並在 60 秒後重試，不顯示訊息。QR 碼偵測不再預熱，P11 的約 1 秒延遲可能在第一次擷取時出現。
 - **R3 進度提示**：Instant OCR 從框選完成、Visual OCR 從開始辨識起算，0.5 秒後仍沒有結果，就在該螢幕顯示「正在辨識文字…」，持續到成功、沒有文字或失敗，再由原有的結果畫面取代。0.5 秒內完成時不顯示。Instant OCR 在截圖完成前不顯示；截圖超過 0.5 秒時，完成後立即顯示。PaddleOCR-VL 啟動 Ollama 時例外：立即顯示「正在啟動 Ollama…」（[PaddleOCR-VL 辨識引擎設計](2026-12-21-ocr-paddle-engine-design.md) R14）。
 - **R3a 進度提示不干擾擷取**：不會出現在任何截圖或錄影中，不接收點擊，收起時立即消失、沒有淡出。
 - **R4 只採用最新一次**：Instant OCR 與 Visual OCR 共用。新的一次開始（Instant OCR 完成框選、Visual OCR 開始辨識）時，立即收起前一次的進度提示；前一次之後的成功、沒有文字或失敗都丟棄，不寫剪貼簿、不顯示。只有開啟框選或按 Esc 取消，不影響前一次。新的一次開始時也取消前一次的工作（[PaddleOCR-VL 辨識引擎設計](2026-12-21-ocr-paddle-engine-design.md) R13）。
@@ -58,8 +57,8 @@ macOS 更新後，或第一次遇到某類文字時，「擷取文字」要等 2
 
 | 模組 | 變更 |
 |---|---|
-| OCRKit `TextRecognizer.prewarm()` | 簽章不變。語意改為「讓 QR 碼偵測與三個模型組都可用」，取代空白圖。`makeBlankImage` 刪除。另有 internal 多載可注入 QR 碼偵測與辨識函式，寫法同既有的 `recognize(…run:)`，供測試使用 |
-| App `OCRProcessFallback.shouldSkipPrewarm` | 刪除；`AppDelegate` 直接呼叫 `prewarm()` |
+| OCRKit `TextRecognizer.prewarm()`、`prewarmOtherScripts()` | 沿用上游：回傳中日文與英文組是否成功；另一個方法預熱其他文字組 |
+| App `OCRPrewarmer`（上游） | 決定何時在 helper 預熱，並讓 `OCRProcessFallback.recognize` 的 `.accurate` 辨識等待 helper（R1、R2） |
 | App `ToastWindow` | `show(autoDismissAfter:)` 的參數改為 `TimeInterval?`，預設仍是 1.5；`nil` 表示不自動關閉。`collectionBehavior` 加上 `.fullScreenAuxiliary`（R5），和框選視窗相同。訊息文字改為可讀取的 `message`，供測試分辨是哪個提示 |
 | App `ToastWindow.showProgress(message:screen:)`（新增 static 方法） | 建立、顯示並回傳進度提示，不自動關閉；設定 `sharingType = .none`、`ignoresMouseEvents = true`、`animationBehavior = .none`（R3a）。呼叫端用 `orderOut` 收起。設定集中在這裡，呼叫端不會漏掉 |
 | App `OCRRequestRunner`（新增，internal） | 見下 |
@@ -111,7 +110,7 @@ final class OCRRequestRunner {
 | 消費者 | 處理 |
 |---|---|
 | `AppDelegate`（預熱） | T2 改 |
-| `OCRKitTests.testPrewarmCompletes` | 保留；T2 另加 E1、E3 |
+| `OCRKitTests.testPrewarmCompletes` | 已由上游的 `testPrewarmRecognizesChineseAndEnglish` 取代；E1、E3 的測試隨 fork 的預熱一起移除，改由上游的 `OCRPrewarmerTests` 涵蓋 R1、R2 |
 | `OCRCoordinator` 的 Instant OCR、Visual OCR | T3 改 |
 | `CaptureCoordinator`、`TranslationCoordinator`、`AutoRedactor` 的 `ToastWindow.show()` | 不改，沿用預設值；一併適用 R5 |
 | `CaptureCoordinator` 呼叫 `startVisualOCR` 的三處 | 不改，簽章不變 |

@@ -13,6 +13,7 @@ private let logger = Logger(subsystem: "com.awesomemacapps.capso", category: "OC
 final class OCRCoordinator {
     private let settings: AppSettings
     private let ollama: any OllamaRecognizing
+    private let ocrPrewarmer: OCRPrewarmer
     private var overlayWindows: [CaptureOverlayWindow] = []
     private var onboardingWindow: OCROnboardingWindow?
     private var ocrOverlayWindow: OCROverlayWindow?
@@ -22,9 +23,10 @@ final class OCRCoordinator {
         hideProgress: { [weak self] in self?.hideProgressToast() }
     )
 
-    init(settings: AppSettings, ollama: any OllamaRecognizing) {
+    init(settings: AppSettings, ollama: any OllamaRecognizing, ocrPrewarmer: OCRPrewarmer) {
         self.settings = settings
         self.ollama = ollama
+        self.ocrPrewarmer = ocrPrewarmer
     }
 
     // MARK: - Engine and notices
@@ -125,6 +127,7 @@ final class OCRCoordinator {
     }
 
     private func showOverlayForOCR(perform: @escaping (CGRect, NSScreen) -> Void) {
+        ocrPrewarmer.prewarmForInteraction()
         dismissOverlay()
         for screen in NSScreen.screens {
             let overlay = CaptureOverlayWindow(
@@ -289,6 +292,7 @@ final class OCRCoordinator {
     // MARK: - Onboarding
 
     private func showOnboarding(then action: @escaping () -> Void) {
+        ocrPrewarmer.prewarmForInteraction()
         // Tear down any existing panel first (same pattern as showOCROverlay):
         // re-triggering OCR while onboarding is still open would otherwise
         // orphan the old panel with its repeatForever animations running.

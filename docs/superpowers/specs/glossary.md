@@ -14,8 +14,8 @@
 | 模型組 | Vision 依文字種類載入的一組模型：中日文（含文字偵測）、英文、其他（例如阿拉伯文） | 無（系統內部） | 由探針觀察得出，Apple 沒有公開文件 |
 | 編譯 | Vision 第一次使用某個模型組時，為目前的 app 與 macOS build 產生可執行模型，約 20–28 秒 | 無（系統內部） | 不指編譯 Capso |
 | 模型快取 | 編譯結果的存放處，依 bundle id 與 macOS build 區分 | `~/Library/Caches/<bundle id>/com.apple.e5rt.e5bundlecache` | 系統另有一份共用快取，只刪這裡時重新編譯約 3 秒 |
-| 預熱 | 啟動時先用到 QR 碼偵測與每個模型組，讓編譯在背景完成 | `TextRecognizer.prewarm()` | |
-| helper | `OCRProcessFallback` 在 Vision 失敗後啟動的另一個 Capso 程序 | `--capso-ocr-helper` | 不用於預熱 |
+| 預熱 | 在 helper 程序先用到每個模型組，讓編譯在背景完成 | `OCRPrewarmer`、`TextRecognizer.prewarm()` | |
+| helper | `OCRProcessFallback` 啟動的另一個 Capso 程序，用於 Vision 失敗後重試與預熱 | `--capso-ocr-helper`、`--capso-ocr-prewarm` | |
 | 進度提示 | 辨識超過 0.5 秒時顯示的 toast | `ToastWindow.showProgress`（建立視窗）、`OCRRequestRunner`（決定何時顯示） | 文字為「正在辨識文字…」 |
 | 只採用最新一次 | 新的一次開始（Instant OCR／擷取表格完成框選、Visual OCR 開始辨識）後，丟棄前一次的結果並取消它的請求 | `OCRRequestRunner.run` | |
 | 主要語言 | 使用者在設定指定的辨識語言，「自動」表示由 Vision 自動偵測 | `ocrPrimaryLanguage` | 套用在擷取文字與擷取表格；PaddleOCR-VL 只用在整理（半形還原、繁體化） |

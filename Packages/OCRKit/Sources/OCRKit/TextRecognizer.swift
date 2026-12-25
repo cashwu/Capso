@@ -198,65 +198,49 @@ public enum TextRecognizer {
         }
     }
 
-    /// Makes the Vision models that text captures use ready, so the first real
-    /// OCR request doesn't wait for them.
-    ///
-    /// Vision compiles its models per app and macOS build, in three groups it
-    /// picks by the script in the image: Chinese/Japanese, English, and others
-    /// such as Arabic. A blank image only reaches the first group, so this
-    /// recognizes one image of text per group, with the settings of a real call.
-    ///
-    /// Captures also look for QR codes. The first detection returns quickly but
-    /// leaves Vision compiling that model for about a second, which slows down
-    /// any recognition meanwhile. Detecting first lets that overlap with
-    /// compiling the text models.
-    ///
-    /// Must run in the process that does the OCR and not in a helper: when two
-    /// processes compile at the same time, both fail, and every later
-    /// recognition in those processes fails too.
-    ///
-    /// Safe to call from a background task at app launch; errors are ignored.
-    public static func prewarm() async {
-        await prewarm(detectQRCodes: BarcodeRecognizer.detectQRCodes, run: recognizeWithVision)
+    @discardableResult
+    public static func prewarm() async -> Bool {
+        // English first would make overlapping Chinese requests wait for both models.
+        for sample in ["这是一行用于测试截图文字识别的中文", "The quick brown fox jumps over the lazy dog"] {
+            guard await prewarm(sample) else { return false }
+        }
+        return true
     }
 
-    /// Prewarming with injectable runners, so a failing step can be exercised
-    /// without a real Vision fault.
-    static func prewarm(
-        detectQRCodes: @Sendable (CGImage) async throws -> [TextRegion],
-        run: @Sendable (CGImage, [String]?, RecognitionLevel, Bool) async throws -> [TextRegion]
-    ) async {
-        let images = ["擷取文字", "Capture text", "التقاط النص"].compactMap(makeTextImage)
-        if let image = images.first {
-            _ = try? await detectQRCodes(image)
-        }
-        for image in images {
-            _ = try? await run(image, nil, .accurate, false)
+    /// Loads the models for Arabic and Thai, and for Devanagari. Anyone can need them,
+    /// because Vision sometimes takes an icon for one of these scripts.
+    public static func prewarmOtherScripts() async {
+        for sample in ["هذا سطر لاختبار التعرف على النص", "यह पाठ पहचान की जाँच के लिए एक पंक्ति है"] {
+            _ = await prewarm(sample)
         }
     }
 
-    private static func makeTextImage(_ text: String) -> CGImage? {
-        let font = CTFontCreateUIFontForLanguage(.system, 48, nil)
-        let line = CTLineCreateWithAttributedString(NSAttributedString(
-            string: text,
-            attributes: font.map { [NSAttributedString.Key(kCTFontAttributeName as String): $0] }
-        ))
-        let margin: CGFloat = 24
-        let textBounds = CTLineGetBoundsWithOptions(line, [])
-        let size = CGSize(width: ceil(textBounds.width) + margin * 2, height: ceil(textBounds.height) + margin * 2)
+    private static func prewarm(_ sample: String) async -> Bool {
+        guard let image = makePrewarmImage(sample),
+              let regions = try? await recognizeWithVision(
+                  image: image, languages: nil, level: .accurate, detectURLs: false
+              ) else { return false }
+        return regions.contains { !$0.text.isEmpty }
+    }
+
+    private static func makePrewarmImage(_ text: String) -> CGImage? {
         guard let context = CGContext(
             data: nil,
-            width: Int(size.width),
-            height: Int(size.height),
+            width: 700,
+            height: 60,
             bitsPerComponent: 8,
             bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return nil }
-        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-        context.fill(CGRect(origin: .zero, size: size))
-        context.textPosition = CGPoint(x: margin - textBounds.minX, y: margin - textBounds.minY)
-        CTLineDraw(line, context)
+        context.setFillColor(.white)
+        context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        let font = CTFontCreateWithName("PingFangSC-Regular" as CFString, 26, nil)
+        let line = NSAttributedString(string: text, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font
+        ])
+        context.textPosition = CGPoint(x: 20, y: 20)
+        CTLineDraw(CTLineCreateWithAttributedString(line), context)
         return context.makeImage()
     }
 

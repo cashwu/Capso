@@ -15,6 +15,9 @@ import UniformTypeIdentifiers
 enum OCRProcessFallback {
     private static let helperArgument = "--capso-ocr-helper"
     private static let automaticLanguagesArgument = "auto"
+    private static let prewarmArgument = "--capso-ocr-prewarm"
+    private static let prewarmOtherScriptsArgument = "--capso-ocr-prewarm-other-scripts"
+    private static let prewarmTimeout: TimeInterval = 180
     private static let router = OCRFallbackRouter()
 
     static func recognize(
@@ -42,9 +45,11 @@ enum OCRProcessFallback {
         detectURLs: Bool,
         run: @Sendable (CGImage, [String]?, RecognitionLevel, Bool) async throws -> [TextRegion],
         retry: @escaping @Sendable (CGImage, [String]?, RecognitionLevel, Bool) throws -> [TextRegion] = recognizeInFreshProcess,
-        router: OCRFallbackRouter = OCRFallbackRouter()
+        router: OCRFallbackRouter = OCRFallbackRouter(),
+        waitForHelper: @Sendable () async throws -> Void = { try await OCRPrewarmer.shared.waitForHelper() }
     ) async throws -> [TextRegion] {
-        try await router.recognize(
+        if level == .accurate { try await waitForHelper() }
+        return try await router.recognize(
             primary: { try await run(image, languages, level, detectURLs) },
             fallback: {
                 try await Task.detached(priority: .userInitiated) {
@@ -96,12 +101,63 @@ enum OCRProcessFallback {
         )
     }
 
+    static func prewarmInFreshProcess(
+        executableURL: URL? = Bundle.main.executableURL,
+        arguments: [String] = [prewarmArgument],
+        timeout: TimeInterval = prewarmTimeout
+    ) async -> Bool {
+        guard let executableURL else { return false }
+        let process = Process()
+        process.executableURL = executableURL
+        process.arguments = arguments
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
+        do {
+            try process.run()
+        } catch {
+            return false
+        }
+
+        let deadline = DispatchTime.now() + timeout
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let timedOut = exited.wait(timeout: deadline) == .timedOut
+                if timedOut && process.isRunning {
+                    process.terminate()
+                    if exited.wait(timeout: .now() + 0.5) == .timedOut && process.isRunning {
+                        kill(process.processIdentifier, SIGKILL)
+                        _ = exited.wait(timeout: .now() + 1)
+                    }
+                }
+                continuation.resume(returning: !timedOut
+                    && process.terminationReason == .exit && process.terminationStatus == 0)
+            }
+        }
+    }
+
+    static func prewarmOtherScriptsInFreshProcess() async {
+        _ = await prewarmInFreshProcess(arguments: [prewarmOtherScriptsArgument])
+    }
+
     /// Runs before normal Capso startup when this executable was launched by
     /// `recognizeInFreshProcess`. It intentionally performs only one direct
     /// Vision request, then exits without creating windows or registering
     /// shortcuts.
     static func runHelperIfRequested() -> Bool {
-        guard let request = helperRequest(from: CommandLine.arguments) else {
+        let arguments = CommandLine.arguments
+        if arguments.count == 2, [prewarmArgument, prewarmOtherScriptsArgument].contains(arguments[1]) {
+            // The app enforces this limit too, but it may have quit.
+            DispatchQueue.global().asyncAfter(deadline: .now() + prewarmTimeout) { _exit(1) }
+            Task.detached(priority: .utility) {
+                if arguments[1] == prewarmOtherScriptsArgument {
+                    await TextRecognizer.prewarmOtherScripts()
+                    exit(0)
+                }
+                exit(await TextRecognizer.prewarm() ? 0 : 1)
+            }
+            dispatchMain()
+        }
+        guard let request = helperRequest(from: arguments) else {
             return false
         }
 

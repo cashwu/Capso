@@ -62,8 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.startTrial()
         captureCoordinator = CaptureCoordinator(settings: settings, networkPolicy: networkPolicy)
         recordingCoordinator = RecordingCoordinator(settings: settings)
-        ocrCoordinator = OCRCoordinator(settings: settings, ollama: ollamaOCR)
-        translationCoordinator = TranslationCoordinator(settings: settings, networkPolicy: networkPolicy)
+        let ocrPrewarmer = OCRPrewarmer.shared
+        ocrCoordinator = OCRCoordinator(settings: settings, ollama: ollamaOCR, ocrPrewarmer: ocrPrewarmer)
+        translationCoordinator = TranslationCoordinator(
+            settings: settings, ocrPrewarmer: ocrPrewarmer, networkPolicy: networkPolicy
+        )
         historyCoordinator = HistoryCoordinator(settings: settings)
         shareCoordinator = makeShareCoordinator(settings: settings)
         captureCoordinator!.ocrCoordinator = ocrCoordinator
@@ -134,11 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             await permissionManager.checkScreenRecordingPermission()
         }
-        // Load Vision's OCR models off the critical path so the first
-        // "Capture Text" of a session doesn't stall on one-time model setup.
-        Task.detached(priority: .utility) {
-            await TextRecognizer.prewarm()
-        }
+        ocrPrewarmer.prewarmAtLaunch()
     }
 
     /// One-time migration: clear stale KeyboardShortcuts UserDefaults so new defaults apply.
