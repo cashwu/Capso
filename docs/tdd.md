@@ -126,3 +126,10 @@ xcodebuild test -project Capso.xcodeproj -scheme Capso -configuration Debug CODE
 - 從已 commit、沒有未提交修改的狀態建置，安裝後在該 commit 打附註 tag（`git tag -a`）。原因：tag 要能對應到實際安裝的程式碼。
 - tag 不用 `v` 開頭。原因：push `v*` 會觸發上游的發版流程（`.github/workflows/build-release.yml`），也會和官方的 tag 混淆。
 - push tag 和 `git push` 一樣，要先取得使用者同意。
+- 更新版本不能改掉使用者的快捷鍵與設定。在 app 測試之前、app 測試之後，以及安裝並啟動新版本之後，各匯出一次設定並逐項比對；有任何一項不同就停下來問使用者，不自行還原或繼續安裝。系統權限被重設不在此限。原因：自建版和正式版共用同一份設定，部分上游測試會碰到真實設定，換簽章也可能讓設定讀不到；分段比對才能知道是哪一步造成的。匯出指令（fish）：
+
+  ```fish
+  defaults export com.awesomemacapps.capso /tmp/capso-prefs-(date +%H%M%S).plist
+  ```
+
+  比對前先排除 `NS`、`SU` 開頭的鍵，以及 `lastCaptureSelection`、`lastRecordingArea`：這些是視窗位置、更新檢查和上次選取的範圍，平常使用就會變動。
