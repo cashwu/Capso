@@ -48,7 +48,7 @@ enum OTSLTableParser {
             texts.enumerated().map { column, text in
                 RecognizedTable.Cell(
                     rows: row...row, columns: column...column,
-                    text: text.trimmingCharacters(in: .whitespacesAndNewlines))
+                    text: HTMLEntities.decode(text.trimmingCharacters(in: .whitespacesAndNewlines)))
             }
         }
         let width = rows.map(\.count).max() ?? 0

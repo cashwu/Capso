@@ -146,6 +146,7 @@ public final class OllamaOCR: OllamaRecognizing {
                 .split(whereSeparator: { $0 == "\n" || $0 == "\r\n" })
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
+                .map(HTMLEntities.decode)
         }
     }
 

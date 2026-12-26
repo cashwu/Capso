@@ -89,6 +89,7 @@ Capso 的擷取文字與擷取表格用 Vision。等寬字型的英文、中英�
 - **R16 下載**：同 Glyphnip R22：按「下載」才開始，可以取消，再按會接續；進度是各檔案已下載位元組總和除以模型大小（1,817,540,299 bytes），收到 `success` 前最多 99%；串流中的 `error`、沒收到 `success` 就結束、連續 60 秒沒有新回報都算失敗，顯示原因，之後重查確認已安裝（例如改用 `ollama pull` 裝好）時清掉原因；總時間沒有上限。關閉設定視窗後下載繼續；結束 Capso 時停止，下次可接續。
 - **R17 離線模式**：依啟動時的離線模式（`NetworkPolicy`），開啟時「下載」按鈕停用並說明「離線模式下無法下載模型」。辨識與狀態查詢只連本機，照常可用（使用者選定）。在設定裡切換離線模式要重新開啟 Capso 才生效，已在下載的不停止，同翻譯與雲端分享（`offlineModeRequiresRelaunch`）。
 - **R18 本機**：只連 `http://127.0.0.1:11434`，模型 `hf.co/PaddlePaddle/PaddleOCR-VL-1.5-GGUF:latest`；請求參數同 Glyphnip（`temperature` 0、`num_ctx` 16384、`num_predict` 8000、`keep_alive` 30m）。
+- **R19 HTML 實體**：模型會把部分字元寫成 HTML 實體（例如 `>` 寫成 `&gt;`）。Instant OCR 在切行、去空白後，擷取表格在讀完儲存格標記、去空白後，把 `&amp;`、`&lt;`、`&gt;`、`&quot;`、`&apos;` 與數字參照（`&#39;`、`&#x41;`）轉回字元，只轉一次（`&amp;gt;` 變成 `&gt;`）；其他名稱（包括 `&nbsp;`）與無效的數字照原樣保留。原因：先讀標記，`&lt;nl&gt;` 才不會被當成換列。
 
 ## 4. 模組與介面變更
 
@@ -216,6 +217,7 @@ static func opensSettings(_ notice: OCRNotice, overlayOpen: Bool) -> Bool   // R
 | E17 | 引擎 Vision | 既有的擷取文字與擷取表格測試全部通過，沒有連 Ollama |
 | E18 | 引擎 PaddleOCR-VL，Visual OCR | 用 Vision，沒有連 Ollama |
 | E19 | 引擎 PaddleOCR-VL，Instant OCR，模型輸出 `ABC`，QR 碼內容 `https://x.test`，QR 碼在圖左上角 | 剪貼簿 `ABC` 加上 `https://x.test`（以保留換行的分隔連接）；文字不因 QR 碼位置被丟掉 |
+| E20 | 引擎 PaddleOCR-VL，Instant OCR，模型輸出 `Worked for 16s &gt;` | 剪貼簿 `Worked for 16s >`（R19） |
 | E20 | 設定頁：Ollama 沒回應／缺模型／下載中取消再下載／下載完成／離線模式 | 依序顯示「無法確認」與「啟動 Ollama」「下載 Ollama」、「下載」、從已下載的進度接續、「已安裝」、「下載」停用並說明 |
 | E21 | 實機：開 Capso 後第一次擷取表格（模型未載入）與之後的擷取 | 第一次與之後都約 3–4 秒（新圖每次都要重新編碼；同一張圖重送約 0.6 秒，不代表實際擷取） |
 

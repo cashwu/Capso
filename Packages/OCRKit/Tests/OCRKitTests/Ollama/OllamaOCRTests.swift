@@ -691,3 +691,23 @@ enum Entry: CaseIterable, Sendable {
         }
     }
 }
+
+/// R19: the model writes some characters as HTML entities; give back the characters.
+struct OllamaEntityTests {
+    @Test func linesDecodeEntities_E20() async throws {
+        let server = try await readyServer(chat: .chat(["Worked for 16s &gt;\n", "a &lt;b&gt; &amp; &quot;c&quot; &#39;d&#39; &#x41;&#66;&apos;\n"]))
+        #expect(try await ollama(server).lines().value == ["Worked for 16s >", "a <b> & \"c\" 'd' AB'"])
+    }
+
+    /// Decoded once, so an escaped entity stays an entity; unknown names stay as written.
+    @Test func decodesOnceAndKeepsUnknownNames() async throws {
+        let server = try await readyServer(chat: .chat(["&amp;gt; &nbsp;x &foo; & &#xZZ; &#0; &#+65;"]))
+        #expect(try await ollama(server).lines().value == ["&gt; &nbsp;x &foo; & &#xZZ; &#0; &#+65;"])
+    }
+
+    /// Cell markers are read before decoding, so `&lt;nl&gt;` is text, not a row break.
+    @Test func tableCellsDecodeEntitiesAfterTheMarkers() async throws {
+        let server = try await readyServer(chat: .chat(["<fcel>a &gt; b<fcel>&lt;nl&gt;<nl>"]))
+        #expect(try await ollama(server).tables().value.map(grid) == [[["a > b", "<nl>"]]])
+    }
+}
