@@ -18,10 +18,10 @@
 | helper | `OCRProcessFallback` 啟動的另一個 Capso 程序，用於 Vision 失敗後重試與預熱 | `--capso-ocr-helper`、`--capso-ocr-prewarm` | |
 | 進度提示 | 辨識超過 0.5 秒時顯示的 toast | `ToastWindow.showProgress`（建立視窗）、`OCRRequestRunner`（決定何時顯示） | 文字為「正在辨識文字…」 |
 | 只採用最新一次 | 新的一次開始（Instant OCR／擷取表格完成框選、Visual OCR 開始辨識）後，丟棄前一次的結果並取消它的請求 | `OCRRequestRunner.run` | |
-| 主要語言 | 使用者在設定指定的辨識語言，「自動」表示由 Vision 自動偵測 | `ocrPrimaryLanguage` | 套用在擷取文字與擷取表格；PaddleOCR-VL 只用在整理（半形還原、繁體化） |
+| 主要語言 | 使用者在設定指定的辨識語言，「自動」表示由 Vision 自動偵測，整理時依偏好語言決定是否繁體化 | `ocrPrimaryLanguage` | 套用在擷取文字與擷取表格；PaddleOCR-VL 只用在整理（半形還原、繁體化） |
 | 辨識語言 | 交給 Vision 的語言清單：主要語言加上英文；主要語言是英文時只有英文 | `TextRecognizer.recognitionLanguages(primary:supported:)` | 主要語言是「自動」時為 `nil`；只適用 Vision |
 | 半形還原 | 把緊鄰英數、不靠中日韓字元的全形符號換成半形 | `HalfwidthRestorer` | 由 `RecognizedTextCleanup` 呼叫 |
-| 繁體化 | 把辨識結果中的簡體字換成繁體字形，不換用語 | `SimplifiedConverter` | 移植自 Glyphnip；只在主要語言是繁體中文時套用 |
+| 繁體化 | 把辨識結果中的簡體字換成繁體字形，不換用語 | `SimplifiedConverter` | 移植自 Glyphnip；主要語言是繁體中文，或「自動」且第一個偏好語言是繁體中文時套用 |
 | 擷取表格 | 框選畫面上的表格，以 Markdown 表格複製到剪貼簿 | `OCRCoordinator.startTableOCR`、`captureTable` | 選單為「擷取表格」；只支援 macOS 26 以後 |
 | 文件辨識 | Vision 辨識整份文件結構（段落、表格）的功能 | `RecognizeDocumentsRequest`、`TableRecognizer` | 沿用文字辨識的模型，擷取文字的預熱已涵蓋 |
 | 辨識引擎 | Instant OCR 與擷取表格用來辨識的方式：PaddleOCR-VL 或 Vision | `OCREngine`、`AppSettings.ocrEngine`、`OCRContent.Engine` | 預設 PaddleOCR-VL；Visual OCR 等其他功能一律 Vision |

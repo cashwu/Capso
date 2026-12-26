@@ -29,7 +29,7 @@
 | 翻譯、自動塗銷、標註文字偵測套用主要語言 | 會改變其他功能的結果，先在「擷取文字」驗證 |
 | 預熱改用指定語言 | 用自動偵測預熱後，指定語言的辨識已在 0.2 秒內完成（P2） |
 | 多選辨識語言 | 主要語言加英文已涵蓋使用者的情況；Vision 的語言順序會影響結果，多選要另外驗證 |
-| 半形還原與繁體化各自的開關 | 繁體化只在主要語言是繁體中文時套用，不要時改回「自動」；半形還原只改緊鄰英數、不靠中日韓字元的全形符號（R7）。少兩個設定與翻譯 |
+| 半形還原與繁體化各自的開關 | 繁體化依主要語言決定（R8），不要時選「簡體中文」等其他語言；半形還原只改緊鄰英數、不靠中日韓字元的全形符號（R7）。少兩個設定與翻譯 |
 | 還原全形空白、「」、“” | 這些是中文標點；Vision 對程式碼的引號已輸出半形（P1） |
 | 簡轉繁時換用語 | 只換字形，沿用 Glyphnip R15 |
 | 調整排序、合併同一行的多段文字 | 不是這次的問題 |
@@ -68,7 +68,9 @@
   - 成對的 `（）`、`［］`、`｛｝` 兩端都符合才一起換，有一端不符合就都不換，避免出現 `（見附錄 A)`。成對的意思是同一段文字中、同一種括號由內而外配對，中間夾著其他種類的括號不影響；沒有配對的照單一字元判斷。
   - 例子：`req.headers（）.get（"X-User-Id"）；// 取得使用者編號` 全部換；`binary，再把`、`錯字（共529字）`、`函式 foo（）會回傳`、`請先安裝 Xcode，` 不換。
   - 已知限制：中文段落裡兩側都是英文的標點會被換，例如 `支援 Swift，Kotlin 與 Rust` 變成 `Swift,Kotlin`，因為無法和程式碼裡的 `foo（a，b）` 區分。行尾沒有註解、字串含中文的程式碼不會換，例如 `print（"你好"）；`。找鄰居時一律跳過其他候選字元，所以同一段可能半形與全形混雜，例如 `print（"你好"）；x` 變成 `print（"你好"）;x`、`配列［0］＝1` 變成 `配列［0］=1`。
-- **R8 繁體化**：主要語言是 `zh-Hant` 時套用，只換字形、不換用語。以系統的 `Simplified-Traditional` 轉換結果為對照，依序判斷每個字：
+- **R8 繁體化**：主要語言是 `zh-Hant`，或主要語言是「自動」（沒有值或空字串）而使用者的第一個偏好語言是繁體中文（`zh-Hant`、`zh-TW`、`zh-HK` 等）時套用。偏好語言取 `Locale.preferredLanguages`，在 Capso 另外選了介面語言時，以該語言為第一個。「自動」只改變整理，交給 Vision 的語言仍是自動偵測（R2）。原因：PaddleOCR-VL 常把繁體字輸出成簡體，沒選主要語言的使用者也會遇到。代價：「自動」時擷取簡體中文也會換成繁體，要保留就把主要語言設成簡體中文（使用者選定）。已知限制：日文漢字也會被換（例如「会社の机」變「會社の機」），要保留就把主要語言設成日文。存下的語言不受 Vision 支援時，整理仍依存下的值，不當成「自動」。
+
+  只換字形、不換用語。以系統的 `Simplified-Traditional` 轉換結果為對照，依序判斷每個字：
   1. Big5 沒有收錄的字，以及固定清單「万与么价优体儿党厂吨听坏复宁岭异怀怜惊扑扰据机极构柜气洁确离种网胜虫蚕触赶适荐圣蜡」中的字，採用轉換結果；
   2. 其他字只有緊鄰第 1 類已轉換的字時才採用，例如「复制」的「制」；
   3. 其餘不變，所以「管制作業」「干擾」「范先生」不受影響。轉換前後長度不同時整段不轉。
@@ -82,8 +84,8 @@
 |---|---|
 | OCRKit `TextRecognizer.recognitionLanguages(primary:supported:)`（新增，新檔案） | `public static func recognitionLanguages(primary: String?, supported: [String]) -> [String]?`，實作 R1 的「不在支援清單視為自動」與 R2；`supported` 為空時照用 `primary`。另有 `public static var supportedLanguages: [String]`，回傳 Vision `.accurate` 的清單，失敗時為空。支援清單用參數傳入，測試不依賴 macOS 版本 |
 | OCRKit `TextRecognizer.recognize` | 公開簽章不變。`.fast` 備援改看 internal 的 `fastFallbackAllowed(explicit:preferred:fastLanguages:)`：以 `fastFallbackLanguages(explicit:preferred:)` 選出語言（`explicit` 不是 `nil` 時用它，否則用系統偏好語言），再交給既有的 `fastSupports`（R5） |
-| OCRKit `RecognizedTextCleanup`（新增，新檔案） | `public static func clean(_ text: String, primaryLanguage: String?) -> String`，依序呼叫 internal 的 `HalfwidthRestorer`（R7）與 `SimplifiedConverter`（R8） |
-| App `OCRContent.recognize` | 加上 `primaryLanguage: String?`，把辨識語言交給 `OCRProcessFallback.recognize`。整理由新的 `OCRContent.cleaned(_ regions: [TextRegion], primaryLanguage: String?) -> [TextRegion]` 負責，對 `merge` 的結果呼叫，跳過 `isQRCode` 的區域；測試直接對它驗證 |
+| OCRKit `RecognizedTextCleanup`（新增，新檔案） | `public static func clean(_ text: String, primaryLanguage: String?) -> String`，依序呼叫 internal 的 `HalfwidthRestorer`（R7）與 `SimplifiedConverter`（R8）。`public static func language(primary: String?, preferredLanguages: [String]) -> String?` 決定整理用的語言（R8 的「自動」） |
+| App `OCRContent.recognize` | 加上 `primaryLanguage: String?`，把辨識語言交給 `OCRProcessFallback.recognize`。整理由新的 `OCRContent.cleaned(_ regions: [TextRegion], primaryLanguage: String?) -> [TextRegion]` 負責，對 `merge` 的結果呼叫，跳過 `isQRCode` 的區域；測試直接對它驗證。`recognize` 與 `recognizeTable` 另有 `preferredLanguages: [String] = Locale.preferredLanguages`，只用來決定整理用的語言（R8） |
 | App `OCRCoordinator` | Instant OCR 與 Visual OCR 傳入 `settings.ocrPrimaryLanguage` |
 | App `OCRProcessFallback` | helper 多一個參數傳遞辨識語言（`auto` 或以逗號分隔），參數數量由 6 個改為 7 個。參數的組成與解析抽成 internal 函式，供往返測試。刪除 `explicitLanguagesUnsupported`（含 enum case）與說明 helper 不支援指定語言的註解 |
 | App `OCRFallbackRouter` | 刪除 `automaticLanguages` 參數與對應的文件註解，指定語言時也記住「改用 helper」（R4） |
@@ -101,7 +103,8 @@ runner.run(on: screen, capture: { … }, recognize: { image in
 let languages = primaryLanguage == nil ? nil : TextRecognizer.recognitionLanguages(
     primary: primaryLanguage, supported: TextRecognizer.supportedLanguages)
 let text = try await OCRProcessFallback.recognize(image: image, languages: languages, detectURLs: detectURLs)
-return cleaned(merge(text: text, codes: codes), primaryLanguage: primaryLanguage)
+return cleaned(merge(text: text, codes: codes), primaryLanguage: RecognizedTextCleanup.language(
+    primary: primaryLanguage, preferredLanguages: preferredLanguages))
 
 static func cleaned(_ regions: [TextRegion], primaryLanguage: String?) -> [TextRegion] {
     regions.map { region in
@@ -145,10 +148,11 @@ static func cleaned(_ regions: [TextRegion], primaryLanguage: String?) -> [TextR
 | E9 | 半形還原單獨一段的 `（optional）`、`ＡＢＣ` | 前者變成 `(optional)`；後者兩側沒有英數，不變 |
 | E10 | 圖中有 QR 碼，內容含全形字元或簡體字 | QR 碼內容原樣複製 |
 | E11 | 主要語言 `zh-Hant`，辨識結果是「刚才 复制 数据 价格 干净」與「干擾 皇后 范先生 公里 管制作業」 | 前者變成「剛才 複製 數據 價格 乾淨」，後者不變 |
-| E12 | 同 E11，主要語言為「自動」或 `zh-Hans` | 原樣輸出 |
+| E12 | 同 E11，主要語言為 `zh-Hans`，或為「自動」且第一個偏好語言不是繁體中文 | 原樣輸出 |
 | E13 | Visual OCR 辨識 E7 的程式碼圖 | 視窗顯示的文字和 Instant OCR 複製的相同 |
 | E14 | 實機：主要語言設為繁體中文，用 Instant OCR 框選畫面上的 Glyphnip `text.png`、`code.png` | 剪貼簿分別符合 E1 與 E7 的原文 |
 | E15 | 實機：開啟 Capso 等 30 秒後，主要語言為繁體中文，擷取中文與英文 | 1 秒內出現結果 |
+| E16 | 主要語言為「自動」，PaddleOCR-VL 輸出「资料夹同步」，偏好語言分別是 `["zh-Hant-TW"]` 與 `["en-US", "zh-Hant-TW"]` | 前者得到「資料夾同步」，後者原樣輸出；擷取表格相同。選了主要語言時不看偏好語言 |
 
 ## 6. 探針結果與待驗證
 

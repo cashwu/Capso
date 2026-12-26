@@ -3,6 +3,20 @@ import Foundation
 
 /// Post-processing for recognized printed text (not QR code payloads).
 public enum RecognizedTextCleanup {
+    /// The language to clean results with. Automatic becomes Traditional
+    /// Chinese for users whose first language it is, because PaddleOCR-VL often
+    /// writes traditional text in simplified glyphs.
+    /// - Parameters:
+    ///   - primary: The user's primary OCR language, `nil` or empty for automatic.
+    ///   - preferredLanguages: The user's languages, most preferred first.
+    public static func language(primary: String?, preferredLanguages: [String]) -> String? {
+        if let primary, !primary.isEmpty { return primary }
+        guard let first = preferredLanguages.first.map(Locale.Language.init(identifier:)),
+            first.languageCode == .chinese, first.script == .hanTraditional
+        else { return nil }
+        return "zh-Hant"
+    }
+
     /// Cleans one recognized line.
     /// - Parameter primaryLanguage: The user's primary OCR language, `nil` for automatic.
     public static func clean(_ text: String, primaryLanguage: String?) -> String {

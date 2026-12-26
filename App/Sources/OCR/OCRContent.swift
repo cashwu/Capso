@@ -19,11 +19,16 @@ enum OCRContent {
 
     /// Reads both at once. With Vision, a failure on one side is only reported when the
     /// other found nothing; a PaddleOCR-VL failure is always reported.
-    /// - Parameter primaryLanguage: The user's primary OCR language; `nil` lets Vision detect it.
+    /// - Parameters:
+    ///   - primaryLanguage: The user's primary OCR language; `nil` lets Vision detect it.
+    ///   - preferredLanguages: Decide how text is cleaned when `primaryLanguage` is `nil`.
     static func recognize(
         image: CGImage, engine: Engine, detectURLs: Bool, primaryLanguage: String?,
+        preferredLanguages: [String] = Locale.preferredLanguages,
         onPhase: @escaping @Sendable (OllamaPhase) -> Void
     ) async throws -> OCROutcome<[TextRegion]> {
+        let cleanupLanguage = RecognizedTextCleanup.language(
+            primary: primaryLanguage, preferredLanguages: preferredLanguages)
         async let detectedCodes = try? BarcodeRecognizer.detectQRCodes(in: image)
         let text: [TextRegion]
         switch engine {
@@ -39,11 +44,11 @@ enum OCRContent {
                 return OCROutcome(value: merge(text: [], codes: codes), isComplete: true)
             }
             let regions = merge(text: text, codes: await detectedCodes ?? [])
-            return OCROutcome(value: cleaned(regions, primaryLanguage: primaryLanguage), isComplete: true)
+            return OCROutcome(value: cleaned(regions, primaryLanguage: cleanupLanguage), isComplete: true)
         case .paddleOCRVL(let ollama):
             let lines = try await ollama.recognizeLines(in: image, onPhase: onPhase)
             let printed = lines.value
-                .map { RecognizedTextCleanup.clean($0, primaryLanguage: primaryLanguage) }
+                .map { RecognizedTextCleanup.clean($0, primaryLanguage: cleanupLanguage) }
                 .filter { !$0.isEmpty }
                 .map { TextRegion(text: $0, boundingBox: .zero, confidence: 1) }
             // Lines have no position, so no text is dropped as noise inside a code.
@@ -57,18 +62,21 @@ enum OCRContent {
     @available(macOS 26, *)
     static func recognizeTable(
         image: CGImage, engine: Engine, primaryLanguage: String?,
+        preferredLanguages: [String] = Locale.preferredLanguages,
         onPhase: @escaping @Sendable (OllamaPhase) -> Void
     ) async throws -> OCROutcome<String?> {
+        let cleanupLanguage = RecognizedTextCleanup.language(
+            primary: primaryLanguage, preferredLanguages: preferredLanguages)
         switch engine {
         case .vision:
             let tables = try await TableRecognizer.recognize(
                 image: image, languages: recognitionLanguages(primary: primaryLanguage)
             )
-            return OCROutcome(value: MarkdownTable.format(tables, primaryLanguage: primaryLanguage), isComplete: true)
+            return OCROutcome(value: MarkdownTable.format(tables, primaryLanguage: cleanupLanguage), isComplete: true)
         case .paddleOCRVL(let ollama):
             let tables = try await ollama.recognizeTables(in: image, onPhase: onPhase)
             return OCROutcome(
-                value: MarkdownTable.format(tables.value, primaryLanguage: primaryLanguage),
+                value: MarkdownTable.format(tables.value, primaryLanguage: cleanupLanguage),
                 isComplete: tables.isComplete
             )
         }

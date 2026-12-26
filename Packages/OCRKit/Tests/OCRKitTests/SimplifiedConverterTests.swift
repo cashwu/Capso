@@ -58,3 +58,18 @@ func cleanKeepsSimplifiedForOtherLanguages_E12(language: String?) {
 @Test func cleanRestoresHalfwidthBeforeConverting_R9() {
     #expect(RecognizedTextCleanup.clean("f（x）； // 复制", primaryLanguage: "zh-Hant") == "f(x); // 複製")
 }
+
+@Test(arguments: [nil, ""] as [String?], ["zh-Hant", "zh-Hant-TW", "zh-TW", "zh-HK"])
+func automaticCleansAsTraditionalWhenItIsTheFirstPreferredLanguage_E16(primary: String?, preferred: String) {
+    #expect(RecognizedTextCleanup.language(primary: primary, preferredLanguages: [preferred, "en-US"]) == "zh-Hant")
+}
+
+@Test(arguments: [["en-US", "zh-Hant-TW"], ["zh-Hans-TW"], ["zh-CN"], ["ja-JP"], ["yue-Hant-HK"], []])
+func automaticStaysAutomaticForOtherFirstLanguages_E16(preferred: [String]) {
+    #expect(RecognizedTextCleanup.language(primary: nil, preferredLanguages: preferred) == nil)
+}
+
+@Test(arguments: ["zh-Hans", "en-US", "ja-JP", "zh-Hant"])
+func chosenLanguageWinsOverPreferredLanguages_E16(primary: String) {
+    #expect(RecognizedTextCleanup.language(primary: primary, preferredLanguages: ["zh-Hant-TW"]) == primary)
+}

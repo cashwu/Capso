@@ -24,9 +24,31 @@ final class OllamaEngineTests: XCTestCase {
 
         let automatic = try await OCRContent.recognize(
             image: Self.image(), engine: .paddleOCRVL(ollama), detectURLs: false, primaryLanguage: nil,
-            onPhase: { _ in }
+            preferredLanguages: ["en-US"], onPhase: { _ in }
         )
         XCTAssertEqual(OCRContent.joinedText(automatic.value, separator: " "), "第一行 f(x); 复制 数据")
+    }
+
+    /// Text accuracy E16: automatic follows the user's first language, for text and tables.
+    func testAutomaticBecomesTraditionalForTraditionalChineseUsers_E16() async throws {
+        let ollama = FakeOllama(lines: ["资料夹同步"], tables: [Self.table(["名称", "结果"])])
+        for (preferred, text, header) in [
+            (["zh-Hant-TW"], "資料夾同步", "| 名稱 | 結果 |"),
+            (["en-US", "zh-Hant-TW"], "资料夹同步", "| 名称 | 结果 |"),
+        ] {
+            let lines = try await OCRContent.recognize(
+                image: Self.image(), engine: .paddleOCRVL(ollama), detectURLs: false, primaryLanguage: nil,
+                preferredLanguages: preferred, onPhase: { _ in }
+            )
+            XCTAssertEqual(lines.value.map(\.text), [text])
+
+            guard #available(macOS 26, *) else { continue }
+            let table = try await OCRContent.recognizeTable(
+                image: Self.image(), engine: .paddleOCRVL(ollama), primaryLanguage: nil,
+                preferredLanguages: preferred, onPhase: { _ in }
+            )
+            XCTAssertEqual(table.value, header + "\n| --- | --- |")
+        }
     }
 
     /// E19: lines have no position, so text where the code is stays.
