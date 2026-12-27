@@ -17,8 +17,13 @@ struct HistoryItemView: View {
 
     // Cloud upload state for this item
     @State private var isUploading = false
-    @State private var showCloudFailureToast = false
-    @State private var cloudFailureMessage = ""
+    @State private var showReplaceConfirm = false
+    @State private var deletePrevious = true
+
+    private var phase: HistoryRecordingExports.Phase? { coordinator.recordingExports.phases[entry.id] }
+    private var stale: Bool { coordinator.hasOlderLink(entry) }
+    private var busy: Bool { phase != nil || isUploading }
+    private var linkHelp: String { String(localized: "This link contains an earlier version.") }
 
     // Delete confirmation
     @State private var showDeleteConfirm = false
@@ -40,8 +45,9 @@ struct HistoryItemView: View {
         return formatter.localizedString(for: entry.createdAt, relativeTo: Date())
     }
 
-    private var dimensionString: String {
-        "\(entry.imageWidth) × \(entry.imageHeight)"
+    var dimensionString: String? {
+        if entry.isRecording && (entry.imageWidth <= 0 || entry.imageHeight <= 0) { return nil }
+        return "\(entry.imageWidth) × \(entry.imageHeight)"
     }
 
     private var displayName: String {
@@ -112,9 +118,14 @@ struct HistoryItemView: View {
                     .padding(6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
-                // Cloud upload failure toast overlay
-                if showCloudFailureToast {
-                    cloudFailureToast
+                if entry.isRecording {
+                    editBadge
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+
+                if let notice = coordinator.recordingExports.notices[entry.id] {
+                    deliveryToast(notice)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, 4)
                         .transition(.opacity)
@@ -126,7 +137,8 @@ struct HistoryItemView: View {
                     .strokeBorder(.white.opacity(isHovered ? 0.1 : 0.04), lineWidth: 0.5)
             )
 
-            HistoryCardFooter(showsToolbar: isHovered) {
+            // An export in progress keeps its cancel button in view.
+            HistoryCardFooter(showsToolbar: isHovered || phase != nil) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(displayName)
@@ -134,23 +146,39 @@ struct HistoryItemView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
 
-                        Spacer()
+                        if let agent = entry.agentName {
+                            Text(verbatim: agent)
+                                .font(.system(size: 9, weight: .medium))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color.purple, in: RoundedRectangle(cornerRadius: 4))
+                                .help(agent)
+                                .accessibilityLabel(String(localized: "Captured by \(agent)"))
+                        }
+
+                        Spacer(minLength: 0)
 
                         // Persistent cloud indicator when URL is saved
                         if entry.cloudURL != nil {
                             Image(systemName: "checkmark.icloud.fill")
                                 .font(.system(size: 9))
                                 .foregroundStyle(.blue.opacity(0.7))
-                                .help(String(localized: "Uploaded to cloud"))
+                                .overlay(alignment: .bottomTrailing) { staleDot }
+                                .help(stale ? linkHelp : String(localized: "Uploaded to cloud"))
                         }
                     }
 
                     HStack(spacing: 4) {
                         Text(timeString)
-                        Circle()
-                            .fill(.tertiary)
-                            .frame(width: 2, height: 2)
-                        Text(dimensionString)
+                        if let dimensionString {
+                            Circle()
+                                .fill(.tertiary)
+                                .frame(width: 2, height: 2)
+                            Text(dimensionString)
+                        }
                     }
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
@@ -165,6 +193,7 @@ struct HistoryItemView: View {
                     thumbnail: thumbnailImage,
                     isUploading: isUploading,
                     onUpload: { Task { await performUpload() } },
+                    onUploadCurrentVersion: confirmUploadCurrentVersion,
                     onRemoveFromCollection: onRemoveFromCollection
                 )
             }
@@ -188,11 +217,32 @@ struct HistoryItemView: View {
         .onChange(of: entry.imageWidth) { _, _ in loadThumbnail() }
         .onChange(of: entry.imageHeight) { _, _ in loadThumbnail() }
         .contextMenu { contextMenu }
+        .sheet(isPresented: $showReplaceConfirm) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Upload the current version and replace the link?")
+                    .font(.headline)
+                Toggle("Also delete the previous cloud file (the old link will stop working)", isOn: $deletePrevious)
+                    .toggleStyle(.checkbox)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { showReplaceConfirm = false }.keyboardShortcut(.cancelAction)
+                    Button("Upload Current Version") {
+                        showReplaceConfirm = false
+                        Task { await performUpload(deleteOld: deletePrevious) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(20)
+            .frame(width: 350)
+        }
         .sheet(isPresented: $showDeleteConfirm) {
             DeleteConfirmSheet(
                 canDeleteFromCloud: entry.cloudURL != nil && coordinator.shareCoordinator != nil,
                 onDelete: { alsoDeleteCloud in
                     showDeleteConfirm = false
+                    coordinator.recordingExports.cancel(entry.id)
                     Task {
                         if alsoDeleteCloud {
                             await coordinator.deleteCloudCopy(for: entry)
@@ -202,6 +252,114 @@ struct HistoryItemView: View {
                 },
                 onCancel: { showDeleteConfirm = false }
             )
+        }
+    }
+
+    @ViewBuilder
+    private var editBadge: some View {
+        let state = coordinator.recordingState(entry)
+        if state != .untouched {
+            let unreadable = state == .unreadable
+            Text(unreadable ? String(localized: "Edits unreadable") : String(localized: "Edited"))
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(unreadable ? Color.black : Color.white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(unreadable ? Color.orange : Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 4))
+                .help(unreadable ? RecordingDeliveryError.recovery : String(localized: "The preview shows the original recording."))
+        }
+    }
+
+    @ViewBuilder
+    private var staleDot: some View {
+        if stale {
+            Circle().fill(.orange).frame(width: 6, height: 6).offset(x: 1, y: 1)
+        }
+    }
+
+    @ViewBuilder
+    private func linkActions(_ url: String) -> some View {
+        if stale {
+            Button("Upload Current Version", action: confirmUploadCurrentVersion)
+            .disabled(busy || coordinator.shareCoordinator == nil)
+        }
+        Button(stale ? String(localized: "Copy Old Link") : String(localized: "Copy Cloud Link")) {
+            copyLink(url)
+        }
+    }
+
+    private func confirmUploadCurrentVersion() {
+        deletePrevious = true
+        showReplaceConfirm = true
+    }
+
+    private func performUpload(deleteOld: Bool = false) async {
+        guard !busy else { return }
+        isUploading = true
+        defer { isUploading = false }
+        do {
+            _ = try await coordinator.uploadEntry(entry, deletePrevious: deleteOld)
+        } catch is CancellationError {
+        } catch let err as ShareError {
+            coordinator.recordingExports.notify(entry.id, shareErrorMessage(err))
+        } catch {
+            coordinator.recordingExports.notify(entry.id, error.localizedDescription)
+        }
+    }
+
+    private func shareErrorMessage(_ err: ShareError) -> String {
+        switch err {
+        case .invalidCredentials: return String(localized: "Cloud credentials are invalid.")
+        case .network(let u): return String(localized: "Network error: \(u)")
+        case .quotaExceeded: return String(localized: "Cloud quota exceeded.")
+        case .publicAccessUnreachable: return String(localized: "Upload OK but public URL unreachable.")
+        case .invalidURLPrefix(let r): return String(localized: "Invalid URL prefix: \(r)")
+        case .notConfigured: return String(localized: "Cloud sharing is not configured.")
+        case .offline: return String(localized: "Cloud Share is disabled in Offline Mode.")
+        case .unknown(let d): return String(localized: "Upload failed: \(d)")
+        }
+    }
+
+    // MARK: - Delivery feedback
+
+    private func deliveryToast(_ notice: HistoryRecordingExports.Notice) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: notice.warning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .font(.system(size: 10))
+                .foregroundStyle(notice.warning ? Color.red : Color.green)
+            Text(notice.text)
+                .font(.system(size: 10))
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                withAnimation { coordinator.recordingExports.notices[entry.id] = nil }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+        .padding(.horizontal, 4)
+    }
+
+    // MARK: - Thumbnail
+
+    @ViewBuilder
+    private var thumbnailView: some View {
+        if let thumbnailImage {
+            Image(nsImage: thumbnailImage)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+        } else {
+            Rectangle()
+                .fill(.quaternary.opacity(0.3))
+                .overlay {
+                    Image(systemName: "photo")
+                        .font(.system(size: 20))
+                        .foregroundStyle(.quaternary)
+                }
         }
     }
 }
@@ -215,11 +373,19 @@ struct HistoryItemActions: View {
     let thumbnail: NSImage?
     var isUploading = false
     var onUpload: () -> Void = {}
+    var onUploadCurrentVersion: () -> Void = {}
     var onRemoveFromCollection: (() -> Void)? = nil
 
     private enum Action {
         case drag, copy, save, systemShare, edit, removeFromCollection, cloud
     }
+
+    @State private var hoveringProgress = false
+
+    private var phase: HistoryRecordingExports.Phase? { coordinator.recordingExports.phases[entry.id] }
+    private var stale: Bool { coordinator.hasOlderLink(entry) }
+    private var busy: Bool { phase != nil || isUploading }
+    private var linkHelp: String { String(localized: "This link contains an earlier version.") }
 
     private var actions: [Action] {
         let isInCollection = onRemoveFromCollection != nil
@@ -231,7 +397,7 @@ struct HistoryItemActions: View {
         actions.append(.edit)
         if isInCollection {
             actions.append(.removeFromCollection)
-        } else if entry.cloudURL != nil || coordinator.shareCoordinator != nil {
+        } else if phase != nil || entry.cloudURL != nil || coordinator.shareCoordinator != nil {
             actions.append(.cloud)
         }
         return actions
@@ -253,9 +419,11 @@ struct HistoryItemActions: View {
             }
         case .copy:
             actionButton("doc.on.doc") { coordinator.copyToClipboard(entry) }
+                .disabled(busy)
                 .help(String(localized: "Copy to Clipboard"))
         case .save:
             actionButton("square.and.arrow.down") { coordinator.saveToFile(entry) }
+                .disabled(busy)
                 .help(String(localized: "Save to..."))
         case .systemShare:
             SystemShareButton(files: { try await coordinator.systemShareFiles(for: [entry]) }) {
@@ -298,110 +466,77 @@ struct HistoryItemActions: View {
     }
 
     @ViewBuilder
-    private var cloudActionButton: some View {
-        if let cloudURL = entry.cloudURL {
-            // Already uploaded — show "Copy link" button
-            actionButton("link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(cloudURL, forType: .string)
-            }
-            .help(String(localized: "Copy cloud link"))
-        } else if coordinator.shareCoordinator != nil {
-            // Not uploaded, cloud configured — show upload button
-            if isUploading {
-                HistoryToolbarCell { ProgressView().controlSize(.small) }
-                    .disabled(true)
-            } else {
-                actionButton("icloud.and.arrow.up") {
-                    onUpload()
-                }
-                .help(String(localized: "Upload to cloud"))
-            }
+    private var staleDot: some View {
+        if stale {
+            Circle().fill(.orange).frame(width: 6, height: 6).offset(x: 1, y: 1)
         }
-        // No cloud configured → no cloud button
+    }
+
+    @ViewBuilder
+    private func linkActions(_ url: String) -> some View {
+        if stale {
+            Button("Upload Current Version", action: onUploadCurrentVersion)
+                .disabled(busy || coordinator.shareCoordinator == nil)
+        }
+        Button(stale ? String(localized: "Copy Old Link") : String(localized: "Copy Cloud Link")) {
+            copyLink(url)
+        }
+    }
+
+    @ViewBuilder
+    private var cloudActionButton: some View {
+        if case .exporting(let fraction) = phase {
+            let label = String(localized: "Exporting… \(fraction.formatted(.percent.precision(.fractionLength(0))))")
+            Button {
+                coordinator.recordingExports.cancel(entry.id)
+            } label: {
+                HistoryToolbarCell {
+                    ZStack {
+                        if hoveringProgress {
+                            Image(systemName: "xmark")
+                        } else {
+                            Circle().stroke(.primary.opacity(0.3), lineWidth: 2)
+                            Circle().trim(from: 0, to: fraction).stroke(.primary, lineWidth: 2)
+                                .rotationEffect(.degrees(-90))
+                        }
+                    }
+                    .frame(width: 14, height: 14)
+                }
+            }
+            .buttonStyle(.plain)
+            .onHover { hoveringProgress = $0 }
+            .help(label)
+            .accessibilityLabel(String(localized: "Cancel Export"))
+            .accessibilityValue(label)
+        } else if busy {
+            HistoryToolbarCell { ProgressView().controlSize(.small) }
+                .disabled(true)
+                .help(String(localized: "Uploading…"))
+        } else if let cloudURL = entry.cloudURL {
+            if stale {
+                Menu { linkActions(cloudURL) } label: {
+                    HistoryToolbarCell { Image(systemName: "link") }.overlay(alignment: .bottomTrailing) { staleDot.padding(3) }
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(linkHelp)
+            } else {
+                actionButton("link") { copyLink(cloudURL) }
+                    .help(String(localized: "Copy cloud link"))
+            }
+        } else if coordinator.shareCoordinator != nil {
+            actionButton("icloud.and.arrow.up") {
+                onUpload()
+            }
+            .help(String(localized: "Upload to cloud"))
+        }
     }
 }
 
-extension HistoryItemView {
-    private func performUpload() async {
-        guard !isUploading else { return }
-        isUploading = true
-        showCloudFailureToast = false
-        do {
-            _ = try await coordinator.uploadEntry(entry)
-        } catch let err as ShareError {
-            cloudFailureMessage = shareErrorMessage(err)
-            showCloudFailureToast = true
-            Task {
-                try? await Task.sleep(for: .seconds(4))
-                withAnimation { showCloudFailureToast = false }
-            }
-        } catch {
-            cloudFailureMessage = error.localizedDescription
-            showCloudFailureToast = true
-            Task {
-                try? await Task.sleep(for: .seconds(4))
-                withAnimation { showCloudFailureToast = false }
-            }
-        }
-        isUploading = false
-    }
-
-    private func shareErrorMessage(_ err: ShareError) -> String {
-        switch err {
-        case .invalidCredentials: return String(localized: "Cloud credentials are invalid.")
-        case .network(let u): return String(localized: "Network error: \(u)")
-        case .quotaExceeded: return String(localized: "Cloud quota exceeded.")
-        case .publicAccessUnreachable: return String(localized: "Upload OK but public URL unreachable.")
-        case .invalidURLPrefix(let r): return String(localized: "Invalid URL prefix: \(r)")
-        case .notConfigured: return String(localized: "Cloud sharing is not configured.")
-        case .offline: return String(localized: "Cloud Share is disabled in Offline Mode.")
-        case .unknown(let d): return String(localized: "Upload failed: \(d)")
-        }
-    }
-
-    // MARK: - Cloud Failure Toast
-
-    private var cloudFailureToast: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 10))
-                .foregroundStyle(.red)
-            Text(cloudFailureMessage)
-                .font(.system(size: 10))
-                .lineLimit(2)
-            Button {
-                withAnimation { showCloudFailureToast = false }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9))
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-        .padding(.horizontal, 4)
-    }
-
-    // MARK: - Thumbnail
-
-    @ViewBuilder
-    private var thumbnailView: some View {
-        if let thumbnailImage {
-            Image(nsImage: thumbnailImage)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-        } else {
-            Rectangle()
-                .fill(.quaternary.opacity(0.3))
-                .overlay {
-                    Image(systemName: "photo")
-                        .font(.system(size: 20))
-                        .foregroundStyle(.quaternary)
-                }
-        }
-    }
+private func copyLink(_ url: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(url, forType: .string)
 }
 
 extension HistoryItemActions {
@@ -416,8 +551,8 @@ extension HistoryItemActions {
 extension HistoryItemView {
     @ViewBuilder
     private var contextMenu: some View {
-        Button("Copy to Clipboard") { coordinator.copyToClipboard(entry) }
-        Button("Save to...") { coordinator.saveToFile(entry) }
+        Button("Copy to Clipboard") { coordinator.copyToClipboard(entry) }.disabled(busy)
+        Button("Save to...") { coordinator.saveToFile(entry) }.disabled(busy)
         Button("Edit") { coordinator.editEntry(entry) }
 
         if onRemoveFromCollection == nil, isScreenshot, !coordinator.collections.isEmpty {
@@ -441,19 +576,20 @@ extension HistoryItemView {
 
         if onRemoveFromCollection == nil {
             if let cloudURL = entry.cloudURL {
-                Button(String(localized: "Copy Cloud Link")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(cloudURL, forType: .string)
-                }
+                linkActions(cloudURL)
             } else if coordinator.shareCoordinator != nil {
                 Button(String(localized: "Upload to Cloud")) {
                     Task { await performUpload() }
                 }
+                .disabled(busy)
             }
         }
 
         Divider()
-        Button("Show in Finder") { coordinator.showInFinder(entry) }
+        Button(coordinator.recordingState(entry) == .untouched
+               ? String(localized: "Show in Finder") : String(localized: "Show Original Recording in Finder")) {
+            coordinator.showInFinder(entry)
+        }
         Divider()
         if let onRemoveFromCollection {
             Button("Remove from PDF Collection", role: .destructive, action: onRemoveFromCollection)

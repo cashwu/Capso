@@ -12,10 +12,10 @@ final class OCRProcessFallbackTests: XCTestCase {
     func testSuccessfulRecognitionDoesNotLaunchHelper() async throws {
         let regions = try await OCRProcessFallback.recognize(
             image: makeImage(), languages: nil, level: .accurate, detectURLs: false,
-            run: { _, _, _, _ in
+            run: { _, _, _, _, _ in
                 [TextRegion(text: "recognized", boundingBox: .zero, confidence: 1)]
             },
-            retry: { _, _, _, _ in
+            retry: { _, _, _, _, _ in
                 XCTFail("Successful OCR must not launch a helper")
                 return []
             }
@@ -26,8 +26,13 @@ final class OCRProcessFallbackTests: XCTestCase {
     func testEngineFailureRetriesWithTheRequestedOptionsAndPreservesRegions() async throws {
         let regions = try await OCRProcessFallback.recognize(
             image: makeImage(), languages: nil, level: .accurate, detectURLs: true,
-            run: { _, _, _, _ in throw Self.engineError },
-            retry: { image, languages, level, detectURLs in
+            usesLanguageCorrection: false,
+            run: { _, _, _, _, correction in
+                XCTAssertFalse(correction)
+                throw Self.engineError
+            },
+            retry: { image, languages, level, detectURLs, correction in
+                XCTAssertFalse(correction)
                 XCTAssertEqual(image.width, 8)
                 XCTAssertNil(languages)
                 XCTAssertEqual(level, .accurate)
@@ -49,8 +54,8 @@ final class OCRProcessFallbackTests: XCTestCase {
         do {
             _ = try await OCRProcessFallback.recognize(
                 image: makeImage(), languages: nil, level: .fast, detectURLs: false,
-                run: { _, _, _, _ in throw NSError(domain: "OtherOCRFailure", code: 42) },
-                retry: { _, _, _, _ in
+                run: { _, _, _, _, _ in throw NSError(domain: "OtherOCRFailure", code: 42) },
+                retry: { _, _, _, _, _ in
                     XCTFail("Unrelated failures must not launch a helper")
                     return []
                 }
@@ -66,8 +71,8 @@ final class OCRProcessFallbackTests: XCTestCase {
         do {
             _ = try await OCRProcessFallback.recognize(
                 image: makeImage(), languages: nil, level: .accurate, detectURLs: false,
-                run: { _, _, _, _ in throw Self.engineError },
-                retry: { _, _, _, _ in throw NSError(domain: "HelperFailure", code: 2) }
+                run: { _, _, _, _, _ in throw Self.engineError },
+                retry: { _, _, _, _, _ in throw NSError(domain: "HelperFailure", code: 2) }
             )
             XCTFail("Expected helper failure")
         } catch {
@@ -121,7 +126,8 @@ final class OCRProcessFallbackTests: XCTestCase {
         context.fill(CGRect(x: 0, y: 0, width: 640, height: 160))
         let regions = try await OCRProcessFallback.recognize(
             image: XCTUnwrap(context.makeImage()), languages: nil, level: .accurate, detectURLs: false,
-            run: { _, _, _, _ in throw Self.engineError }
+            usesLanguageCorrection: false,
+            run: { _, _, _, _, _ in throw Self.engineError }
         )
         XCTAssertTrue(regions.isEmpty)
     }
@@ -129,8 +135,8 @@ final class OCRProcessFallbackTests: XCTestCase {
     func testExplicitLanguagesRetryInHelperWithTheSameLanguages_E5() async throws {
         let regions = try await OCRProcessFallback.recognize(
             image: makeImage(), languages: ["zh-Hant", "en-US"], level: .accurate, detectURLs: false,
-            run: { _, _, _, _ in throw Self.engineError },
-            retry: { _, languages, _, _ in
+            run: { _, _, _, _, _ in throw Self.engineError },
+            retry: { _, languages, _, _, _ in
                 XCTAssertEqual(languages, ["zh-Hant", "en-US"])
                 return [TextRegion(text: "繁體", boundingBox: .zero, confidence: 1)]
             }
@@ -144,11 +150,11 @@ final class OCRProcessFallbackTests: XCTestCase {
         for _ in 0..<2 {
             _ = try await OCRProcessFallback.recognize(
                 image: makeImage(), languages: ["zh-Hant", "en-US"], level: .accurate, detectURLs: false,
-                run: { _, _, _, _ in
+                run: { _, _, _, _, _ in
                     primaryCalls.increment()
                     throw Self.engineError
                 },
-                retry: { _, _, _, _ in [] },
+                retry: { _, _, _, _, _ in [] },
                 router: router
             )
         }
@@ -159,12 +165,15 @@ final class OCRProcessFallbackTests: XCTestCase {
         let input = URL(fileURLWithPath: "/tmp/in put.png")
         let output = URL(fileURLWithPath: "/tmp/regions.json")
         for languages in [nil, ["zh-Hant", "en-US"], ["en-US"]] as [[String]?] {
-            let request = OCRProcessFallback.HelperRequest(
-                inputURL: input, outputURL: output, languages: languages, level: .fast, detectURLs: true
-            )
-            let arguments = ["/Applications/Capso.app/Contents/MacOS/Capso"]
-                + OCRProcessFallback.helperArguments(for: request)
-            XCTAssertEqual(OCRProcessFallback.helperRequest(from: arguments), request)
+            for correction in [true, false] {
+                let request = OCRProcessFallback.HelperRequest(
+                    inputURL: input, outputURL: output, languages: languages, level: .fast, detectURLs: true,
+                    usesLanguageCorrection: correction
+                )
+                let arguments = ["/Applications/Capso.app/Contents/MacOS/Capso"]
+                    + OCRProcessFallback.helperArguments(for: request)
+                XCTAssertEqual(OCRProcessFallback.helperRequest(from: arguments), request)
+            }
         }
     }
 
@@ -184,7 +193,7 @@ final class OCRProcessFallbackTests: XCTestCase {
         let regions = try await OCRProcessFallback.recognize(
             image: XCTUnwrap(context.makeImage()), languages: ["zh-Hant", "en-US"], level: .accurate,
             detectURLs: false,
-            run: { _, _, _, _ in throw Self.engineError }
+            run: { _, _, _, _, _ in throw Self.engineError }
         )
         XCTAssertTrue(regions.isEmpty)
     }

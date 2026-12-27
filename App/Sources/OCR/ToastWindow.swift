@@ -51,14 +51,20 @@ final class ToastWindow: NSPanel {
     }
 
     /// - Parameter autoDismissAfter: Seconds until the toast closes itself, or nil to keep it.
-    func show(autoDismissAfter: TimeInterval? = 1.5) {
+    func show(autoDismissAfter: TimeInterval? = 1.5, withoutActivation: Bool = false) {
         let finalFrame = frame
         var startFrame = finalFrame
         startFrame.origin.y -= 20
         setFrame(startFrame, display: false)
         alphaValue = 0
 
-        makeKeyAndOrderFront(nil)
+        if withoutActivation {
+            collectionBehavior.insert(.fullScreenAuxiliary)
+            ignoresMouseEvents = true
+            orderFrontRegardless()
+        } else {
+            makeKeyAndOrderFront(nil)
+        }
 
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.35

@@ -1,5 +1,6 @@
 // App/Sources/Recording/RecordingCoordinator.swift
 import AppKit
+import AgentKit
 // AVFoundation's `AVAssetTrack` and related types aren't annotated as
 // `Sendable` in the SDK yet. Without @preconcurrency, Swift 6 strict-
 // concurrency builds (Xcode 17 CI) fail compiling `openEditor(…)` where
@@ -43,8 +44,25 @@ final class RecordingCoordinator {
     var historyCoordinator: HistoryCoordinator?
     var desktopIconsCover: DesktopIconsCover?
 
+    private var agentRecording: AgentWindowRecording?
+    weak var agentTools: RecordingTools?
+
+    private func yieldToUser(_ resume: @escaping @MainActor () -> Void) -> Bool {
+        guard let agentTools, agentTools.isBusy else { return false }
+        Task {
+            await agentTools.stopAndWait(.user)
+            resume()
+        }
+        return true
+    }
+
     var isRecording: Bool {
-        recorder.state != .idle
+        agentRecording != nil || recorder.state != .idle
+    }
+
+    var blocksAgentCapture: Bool {
+        isRecording || activeSelectionMode != nil || windowSelectionTask != nil || !overlayWindows.isEmpty
+            || toolbarWindow != nil || countdownWindow != nil || borderWindow != nil
     }
 
     private var overlayWindows: [CaptureOverlayWindow] = []
@@ -66,7 +84,7 @@ final class RecordingCoordinator {
     private var clickHighlightWindow: ClickHighlightWindow?
     private var keyPressMonitor: KeyPressMonitor?
     private var keyPressOverlayWindow: KeyPressOverlayWindow?
-    private var countdownWindow: CountdownWindow?
+    var countdownWindow: CountdownWindow?
     private var escGlobalMonitor: Any?
     private var escLocalMonitor: Any?
     private var escEventTap: CFMachPort?
@@ -118,6 +136,28 @@ final class RecordingCoordinator {
 
     // MARK: - Public API
 
+    /// Reserve the recording slot across startup and finalization. The caller receives
+    /// both explicit stops and interruptions through the same completion.
+    func startAgentRecording(
+        windowID: CGWindowID, size: CGSize, source: AgentRecordingSource,
+        driver: any WindowRecordingDriver = ScreenRecorder(),
+        onFinish: @escaping (AgentWindowRecording.Outcome) -> Void
+    ) async throws -> AgentWindowRecording {
+        guard !blocksAgentCapture else { throw RecordingError.alreadyRecording }
+        let session = AgentWindowRecording(size: size, driver: driver)
+        agentRecording = session
+        do {
+            try await session.start(windowID: windowID, source: source) { [weak self] outcome in
+                self?.agentRecording = nil
+                onFinish(outcome)
+            }
+            return session
+        } catch {
+            agentRecording = nil
+            throw error
+        }
+    }
+
     /// Opening the setup UI would take the camera and selection away from a recording in progress.
     private var canStartNewRecording: Bool {
         guard !isRecording, countdownWindow == nil else {
@@ -129,6 +169,7 @@ final class RecordingCoordinator {
 
     /// Start the recording flow: show overlay for area selection.
     func startRecordingFlow() {
+        if yieldToUser({ [weak self] in self?.startRecordingFlow() }) { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             guard let self, self.canStartNewRecording else { return }
             if self.showRememberedRecordingArea() {
@@ -146,6 +187,7 @@ final class RecordingCoordinator {
     /// The recording toolbar still appears before capture begins so the user
     /// can confirm camera, microphone, system audio, format, and countdown.
     func startFullScreenRecordingFlow() {
+        if yieldToUser({ [weak self] in self?.startFullScreenRecordingFlow() }) { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             guard let self, self.canStartNewRecording else { return }
             self.selectFullScreenForRecording()
@@ -153,6 +195,7 @@ final class RecordingCoordinator {
     }
 
     func startRecordingFlow(withSelectedArea rect: CGRect, screen: NSScreen) {
+        if yieldToUser({ [weak self] in self?.startRecordingFlow(withSelectedArea: rect, screen: screen) }) { return }
         guard canStartNewRecording else { return }
         dismissOverlay()
         dismissToolbarUI()
@@ -422,7 +465,7 @@ final class RecordingCoordinator {
         }
     }
 
-    private func screenWithLargestIntersection(forGlobalTopLeftRect rect: CGRect) -> NSScreen? {
+    func screenWithLargestIntersection(forGlobalTopLeftRect rect: CGRect) -> NSScreen? {
         let screensByVisibleArea = NSScreen.screens.compactMap { screen -> (screen: NSScreen, area: CGFloat)? in
             let intersection = rect.intersection(CGDisplayBounds(screen.displayID))
             guard !intersection.isNull, !intersection.isEmpty else { return nil }
@@ -971,7 +1014,7 @@ final class RecordingCoordinator {
         }
     }
 
-    private func exportRecording(
+    func exportRecording(
         _ tempURL: URL,
         format: RecordingKit.RecordingFormat,
         destinationOverride: URL? = nil,
@@ -1023,49 +1066,84 @@ final class RecordingCoordinator {
     }
 
     func recoverInterruptedRecording() {
-        guard let interrupted = InterruptedRecording.take() else {
-            ScreenRecorder.removeStaleRecordings()
+        let pending = InterruptedRecording.prepareAgentRecovery()
+        let interrupted = InterruptedRecording.take()
+        if interrupted == nil { ScreenRecorder.removeStaleRecordings() }
+        Task {
+            if let interrupted { await recoverUserRecording(interrupted) }
+            if !pending.isEmpty {
+                let destination = FileNaming.generateFileURL(in: settings.exportLocation, type: .recording, format: .mp4)
+                await recoverAgentRecordings(pending, destination: destination)
+            }
+        }
+    }
+
+    func recoverAgentRecordings(_ pending: [InterruptedRecording], destination: URL,
+                                 defaults: UserDefaults = .standard,
+                                 notify: @MainActor (String, String) -> Void = CaptureCoordinator.postNotification) async {
+        let base = destination.deletingPathExtension()
+        let fm = FileManager.default
+        var output = destination
+        var suffix = 2
+        for recording in pending {
+            while fm.fileExists(atPath: output.path) {
+                output = base.deletingLastPathComponent()
+                    .appendingPathComponent("\(base.lastPathComponent) \(suffix).\(destination.pathExtension)")
+                suffix += 1
+            }
+            guard let saved = await exportRecording(recording.videoURL, format: .video,
+                                                     destinationOverride: output, deleteSourceOnSuccess: false) else { continue }
+            InterruptedRecording.forget(recording.videoURL, defaults: defaults)
+            try? fm.removeItem(at: recording.videoURL)
+            let info = recording.recordingAreaSize.map {
+                HistoryRecordingInfo(showsCursor: true, recordingAreaWidth: $0.width, recordingAreaHeight: $0.height)
+            }
+            saveRecordingToHistory(url: saved, format: .video, entryID: UUID(),
+                                   cursorTelemetryURL: recording.cursorTelemetryURL.map(ScreenRecorder.moveToTemporaryDirectory),
+                                   info: info, agentSource: recording.agentSource)
+            notify(String(localized: "Recording recovered"), String(localized: "The recording was recovered and saved to \(saved.path)."))
+        }
+    }
+
+    private func recoverUserRecording(_ interrupted: InterruptedRecording) async {
+        let url = interrupted.videoURL
+        let duration = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
+        guard duration > 0 else {
+            for file in [url, interrupted.cursorTelemetryURL, interrupted.cameraVideoURL].compactMap(\.self) {
+                try? FileManager.default.removeItem(at: file)
+            }
             return
         }
-        let url = interrupted.videoURL
-        Task {
-            let duration = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
-            guard duration > 0 else {
-                for file in [url, interrupted.cursorTelemetryURL, interrupted.cameraVideoURL].compactMap(\.self) {
-                    try? FileManager.default.removeItem(at: file)
-                }
-                return
-            }
-            guard let savedURL = await exportRecording(url, format: .video) else { return }
-            let info: HistoryRecordingInfo? = interrupted.recordingAreaSize.map {
-                HistoryRecordingInfo(
-                    showsCursor: interrupted.showsCursor ?? true,
-                    recordingAreaWidth: $0.width,
-                    recordingAreaHeight: $0.height
-                )
-            }
-            var cameraVideoURL = interrupted.cameraVideoURL
-            if let url = cameraVideoURL {
-                let isPlayable = (try? await AVURLAsset(url: url).load(.isPlayable)) ?? false
-                if !isPlayable {
-                    try? FileManager.default.removeItem(at: url)
-                    cameraVideoURL = nil
-                }
-            }
-            saveRecordingToHistory(
-                url: savedURL,
-                format: .video,
-                entryID: UUID(),
-                // History copies these in the background, so they can't be deleted here.
-                cursorTelemetryURL: interrupted.cursorTelemetryURL.map(ScreenRecorder.moveToTemporaryDirectory),
-                cameraVideoURL: cameraVideoURL.map(ScreenRecorder.moveToTemporaryDirectory),
-                info: info
-            )
-            CaptureCoordinator.postNotification(
-                title: String(localized: "Recording recovered"),
-                body: String(localized: "Capso quit unexpectedly during a recording. What was captured has been saved to \(savedURL.deletingLastPathComponent().path).")
+        guard let savedURL = await exportRecording(url, format: .video) else { return }
+        let info: HistoryRecordingInfo? = interrupted.recordingAreaSize.map {
+            HistoryRecordingInfo(
+                showsCursor: interrupted.showsCursor ?? true,
+                recordingAreaWidth: $0.width,
+                recordingAreaHeight: $0.height
             )
         }
+        var cameraVideoURL = interrupted.cameraVideoURL
+        if let url = cameraVideoURL {
+            let isPlayable = (try? await AVURLAsset(url: url).load(.isPlayable)) ?? false
+            if !isPlayable {
+                try? FileManager.default.removeItem(at: url)
+                cameraVideoURL = nil
+            }
+        }
+        saveRecordingToHistory(
+            url: savedURL,
+            format: .video,
+            entryID: UUID(),
+            // History copies these in the background, so they can't be deleted here.
+            cursorTelemetryURL: interrupted.cursorTelemetryURL.map(ScreenRecorder.moveToTemporaryDirectory),
+            cameraVideoURL: cameraVideoURL.map(ScreenRecorder.moveToTemporaryDirectory),
+            info: info,
+            agentSource: interrupted.agentSource
+        )
+        CaptureCoordinator.postNotification(
+            title: String(localized: "Recording recovered"),
+            body: String(localized: "Capso quit unexpectedly during a recording. What was captured has been saved to \(savedURL.deletingLastPathComponent().path).")
+        )
     }
 
     private func showRecordingSaveFailureAlert(format: RecordingKit.RecordingFormat) {
@@ -1666,7 +1744,8 @@ final class RecordingCoordinator {
         entryID: UUID,
         cursorTelemetryURL: URL? = nil,
         cameraVideoURL: URL? = nil,
-        info: HistoryRecordingInfo? = nil
+        info: HistoryRecordingInfo? = nil,
+        agentSource: AgentRecordingSource? = nil
     ) {
         guard let historyCoordinator else { return }
         let mode: HistoryCaptureMode = format == .gif ? .gif : .recording
@@ -1676,8 +1755,17 @@ final class RecordingCoordinator {
             entryID: entryID,
             cursorTelemetryURL: cursorTelemetryURL,
             cameraVideoURL: cameraVideoURL,
-            info: info
+            info: info,
+            agentSource: agentSource
         )
+    }
+
+    func flushHistoryEdits(at url: URL) -> Bool {
+        guard let editorCoordinator,
+              editorCoordinator.persistenceTarget?.url.standardizedFileURL.path == url.standardizedFileURL.path
+        else { return true }
+        editorCoordinator.endEditTransaction()
+        return editorCoordinator.flushPendingProjectSave()
     }
 
     /// Reopens a recording saved in history in the editor, with its earlier edits.

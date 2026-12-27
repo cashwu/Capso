@@ -43,7 +43,7 @@
 - **R10** 所有按鈕排成一排，尺寸與位置見[歷史卡片工具列設計](2026-12-20-history-card-toolbar-design.md)的 R3。
 - **R11** 多張：頂列在「Export PDF」左邊顯示分享圖示（只有圖示，張數寫在提示文字與輔助使用標籤）。顯示條件和 Export PDF 相同：選取內容至少有一張截圖，選 1 張也顯示。同時選到錄影時只分享截圖。
 - **R12** 多張依拍攝時間由舊到新排列，和 Export PDF 相同。以按下當時的選取為準，之後改選不影響。
-- **R13** 歷史視窗的預設寬度由 760 pt 改為 800 pt。原因：加上圖示後，德文、西文、法文的頂列最寬要 784 pt（見 P3），而它們目前在 760 pt 放得下。
+- **R13** 歷史視窗的預設寬度沿用上游的 940 pt。上游 1.5.0 起頂列依寬度改用 `ViewThatFits` 切換精簡版面，分享圖示放在 Export PDF 左邊，不再需要另外加寬視窗。原本為了放下分享圖示而把 760 pt 加寬為 800 pt（見 P3）。
 
 ## 4. 模組與介面變更
 
@@ -111,8 +111,8 @@ struct SystemSharePicker {
 | `QuickAccessView` | 新增參數 `onSystemShareActiveChanged: @MainActor (Bool) -> Void`，由視窗內部處理，比照 `onDragStarted`。`toolbar`、`compactToolbar` 由 private 改為 internal，供版面測試量測 |
 | `QuickAccessWindow` | 內部新增獨立的「分享中」狀態，納入 `isAutoDismissHeld`。不共用 `suspendAutoDismiss()`，否則分享結束會解除另存新檔的暫停。`isClosing` 改為 `private(set)`，供 session 判斷 R5 |
 | `HistoryCoordinator` | 新增 `func systemShareFiles(for entries: [HistoryEntry]) async throws -> [URL]`：只取截圖、由舊到新、在背景逐張產生。每張都試過後若有失敗，移除這批已產生的檔案並丟出帶總數的 `SystemShareError`。`isScreenshot(_:)` 由 private 改為 internal，供懸停按鈕列與頂列判斷要不要顯示分享 |
-| `HistoryItemView`、`HistoryView` | 把懸停按鈕列與頂列抽成測試可建立的 internal view（`HistoryItemActions`、`HistoryFilterBar`）；頂列接收完整選取，自行篩出截圖。`HistoryItemView.isHovered` 由 private 改為 internal，供測試建立懸停中的卡片 |
-| `HistoryWindow` | 預設寬度 800 pt（R13） |
+| `HistoryItemView`、`HistoryView` | 把懸停按鈕列與頂列的分享圖示抽成測試可建立的 internal view（`HistoryItemActions`、`HistorySelectionShareButton`）；分享圖示接收完整選取，自行篩出截圖，沒有截圖時不顯示。`HistoryItemView.isHovered` 由 private 改為 internal，供測試建立懸停中的卡片 |
+| `HistoryWindow` | 預設寬度沿用上游的 940 pt（R13） |
 | `Localizable.xcstrings` | 新增圖示標籤、多張標籤與失敗提示，補齊現有 11 個翻譯語言 |
 
 分享檔由 `QuickAccessDragFileStore` 產生，卡片的沿用預設目錄：
@@ -156,7 +156,7 @@ struct SystemSharePicker {
 | E11 | 準備檔案期間關閉歷史視窗 | 不開面板、沒有提示；之後仍可正常分享 |
 | E12 | 沒設定雲端時歷史單張有 5 顆按鈕；有設定時 6 顆 | 一排（寬 128、154 pt），在 165 pt 寬的卡片內完整顯示 |
 | E13 | 大、小卡片，有無設定雲端共四種 | 所有按鈕完整顯示，小卡片不和關閉鈕重疊 |
-| E14 | 歷史視窗為預設寬度 800 pt，歷史有 530 筆（1 筆錄影，其餘為截圖），選取 12 張，全部 12 種介面語言 | 頂列按鈕完整顯示 |
+| E14 | （已移除）上游 1.5.0 起頂列依寬度自動切換精簡版面，不再以固定寬度驗證 | — |
 | E15 | 分享進行中又開始另存新檔 | 分享結束不會讓卡片在另存面板開啟時自動關閉 |
 | E16 | 從歷史分享 A，編輯 A 後再分享 | 第二次收到編輯後的圖 |
 | E17 | 卡片 A 的面板開著時，按卡片 B 的分享 | A 恢復自動關閉的計時，面板改為分享 B；若再按的是 A 自己，A 維持不自動關閉，直到新面板結束 |

@@ -26,11 +26,14 @@ final class HistoryWindow {
 
         let window = HistoryNSWindow(
             quickLook: quickLook,
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 560),
+            contentRect: NSRect(x: 0, y: 0, width: 940, height: 600),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
+        window.history = coordinator
+        // Switching between inline search and its compact button changes the key view loop.
+        window.autorecalculatesKeyViewLoop = true
         window.identifier = DockPresenceController.windowIdentifier
         window.title = String(localized: "Screenshot History")
         window.minSize = NSSize(width: 480, height: 400)
@@ -81,6 +84,7 @@ final class HistoryWindow {
 /// Hosts the preview of the history grid. The preview passes on the arrow keys it gets, and they
 /// move the selection here as if this window had them.
 private final class HistoryNSWindow: NSWindow, QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
+    weak var history: HistoryCoordinator?
     private let quickLook: HistoryQuickLook
 
     init(
@@ -89,6 +93,11 @@ private final class HistoryNSWindow: NSWindow, QLPreviewPanelDataSource, @precon
     ) {
         self.quickLook = quickLook
         super.init(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
+    }
+
+    override func resignKey() {
+        history?.resetGridFocusRing()
+        super.resignKey()
     }
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
@@ -142,15 +151,31 @@ private final class HistoryNSWindow: NSWindow, QLPreviewPanelDataSource, @precon
         super.miniaturize(sender)
     }
 
-    /// Tab doesn't move the keys from the grid. With keyboard navigation on, it would put them on a
-    /// button, the Export of the day above first, which Space would then press instead of previewing.
-    /// Control-Tab and Option-Tab move them too. SwiftUI moves them itself, so the key is dropped
-    /// before it gets there. This window has no text field; renaming happens in a sheet, which is a
-    /// window of its own.
+    /// While the search field is being edited, keys go to it as usual: Space types a space and Tab
+    /// leaves the field.
+    ///
+    /// Otherwise Tab doesn't move the keys from the grid. With keyboard navigation on, it would put
+    /// them on a button, which Space would then press instead of previewing. Control-Tab and
+    /// Option-Tab move them too. SwiftUI moves them itself, so the key is dropped before it gets
+    /// there. Click the search field or press Command-F to search.
     ///
     /// Space always previews, whichever view has the keys. Coming back from another app can put them
-    /// on the Export button at the top, which Space would press.
+    /// on a button at the top, which Space would press.
     override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            history?.resetGridFocusRing()
+        default: break
+        }
+        guard !(firstResponder is NSText) else {
+            if event.type == .keyDown {
+                // SwiftUI can deliver the focus change after keyUp or flagsChanged.
+                history?.pendingGridTab = event.keyCode == 48
+                    && event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+            }
+            super.sendEvent(event)
+            return
+        }
         if event.type == .keyDown, event.keyCode == 48 { return }
         if event.isPreviewKeyDown, let space = quickLook.space {
             // Holding Space would open and close the preview over and over.

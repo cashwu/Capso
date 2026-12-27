@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var translationCoordinator: TranslationCoordinator?
     private(set) var historyCoordinator: HistoryCoordinator?
     private(set) var shareCoordinator: ShareCoordinator?
+    private(set) var agentService: AgentService?
     private var preferencesWindow: PreferencesWindow?
     private var dockPresenceController: DockPresenceController?
     private var automationURLRequestBuffer = AutomationURLRequestBuffer()
@@ -39,6 +40,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Always nil in this fork: the Sparkle feed belongs to upstream, so installing
     /// an update would replace this build. Nil also hides the Updates preferences.
     let updateManager: UpdateManager? = nil
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let recordings = agentService?.recordings, recordings.isBusy else { return .terminateNow }
+        Task {
+            await recordings.stopAndWait(.quit)
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        agentService?.stop()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A hosted unit-test bundle only needs the AppKit run loop. Avoid
@@ -76,6 +90,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureCoordinator!.shareCoordinator = shareCoordinator
         historyCoordinator!.shareCoordinator = shareCoordinator
         recordingCoordinator!.historyCoordinator = historyCoordinator
+        historyCoordinator!.recordingExports.flushEdits = { [weak recordingCoordinator] url in
+            recordingCoordinator?.flushHistoryEdits(at: url) ?? true
+        }
         historyCoordinator!.onEditRecording = { [weak recordingCoordinator] source in
             recordingCoordinator?.openEditor(for: source)
         }
@@ -111,6 +128,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         performPendingPDFFileOpen()
         performPendingProjectFileOpen()
         historyCoordinator?.runCleanup()
+        if let historyCoordinator, let id = Bundle.main.bundleIdentifier {
+            agentService = AgentService(history: historyCoordinator, bundleID: id, coordinator: recordingCoordinator, onEnable: {
+                ocrPrewarmer.prewarmForInteraction(forAgents: true)
+            }) { [weak self] in
+                guard let self, let captureCoordinator, let recordingCoordinator else { return true }
+                return captureCoordinator.blocksAgentCapture || recordingCoordinator.blocksAgentCapture
+            }
+        }
 
         NotificationCenter.default.addObserver(
             forName: .openScreenshotSettings,
@@ -134,8 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.preferencesWindow?.show(tab: tab)
             }
         }
-        Task {
-            await permissionManager.checkScreenRecordingPermission()
+        // A bridge launch must not trigger a screen recording authorization prompt.
+        if !CommandLine.arguments.contains("--agent-launch") {
+            Task { await permissionManager.checkScreenRecordingPermission() }
         }
         ocrPrewarmer.prewarmAtLaunch()
     }

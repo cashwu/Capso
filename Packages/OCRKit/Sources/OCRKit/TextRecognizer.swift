@@ -32,13 +32,15 @@ public enum TextRecognizer {
         image: CGImage,
         languages: [String]? = nil,
         level: RecognitionLevel = .accurate,
-        detectURLs: Bool = true
+        detectURLs: Bool = true,
+        usesLanguageCorrection: Bool = true
     ) async throws -> [TextRegion] {
         try await recognize(
             image: image,
             languages: languages,
             level: level,
             detectURLs: detectURLs,
+            usesLanguageCorrection: usesLanguageCorrection,
             allowsFastFallback: {
                 fastFallbackAllowed(
                     explicit: languages,
@@ -57,11 +59,12 @@ public enum TextRecognizer {
         languages: [String]?,
         level: RecognitionLevel,
         detectURLs: Bool,
+        usesLanguageCorrection: Bool = true,
         allowsFastFallback: () -> Bool = { true },
-        run: @Sendable (CGImage, [String]?, RecognitionLevel, Bool) async throws -> [TextRegion]
+        run: @Sendable (CGImage, [String]?, RecognitionLevel, Bool, Bool) async throws -> [TextRegion]
     ) async throws -> [TextRegion] {
         try await withFastFallback(level: level, allowsFastFallback: allowsFastFallback) { level in
-            try await run(image, languages, level, detectURLs)
+            try await run(image, languages, level, detectURLs, usesLanguageCorrection)
         }
     }
 
@@ -111,9 +114,11 @@ public enum TextRecognizer {
         image: CGImage,
         languages: [String]?,
         level: RecognitionLevel,
-        detectURLs: Bool
+        detectURLs: Bool,
+        usesLanguageCorrection: Bool = true
     ) async throws -> [TextRegion] {
-        try await performRequest(image: image, languages: languages, level: level) { lines in
+        try await performRequest(image: image, languages: languages, level: level,
+                                 usesLanguageCorrection: usesLanguageCorrection) { lines in
             let urlPattern = try? NSRegularExpression(
                 pattern: #"https?://[^\s]+"#,
                 options: .caseInsensitive
@@ -185,10 +190,10 @@ public enum TextRecognizer {
     }
 
     @discardableResult
-    public static func prewarm() async -> Bool {
+    public static func prewarm(usesLanguageCorrection: Bool = true) async -> Bool {
         // English first would make overlapping Chinese requests wait for both models.
         for sample in ["这是一行用于测试截图文字识别的中文", "The quick brown fox jumps over the lazy dog"] {
-            guard await prewarm(sample) else { return false }
+            guard await prewarm(sample, usesLanguageCorrection: usesLanguageCorrection) else { return false }
         }
         return true
     }
@@ -201,10 +206,11 @@ public enum TextRecognizer {
         }
     }
 
-    private static func prewarm(_ sample: String) async -> Bool {
+    private static func prewarm(_ sample: String, usesLanguageCorrection: Bool = true) async -> Bool {
         guard let image = makePrewarmImage(sample),
               let regions = try? await recognizeWithVision(
-                  image: image, languages: nil, level: .accurate, detectURLs: false
+                  image: image, languages: nil, level: .accurate, detectURLs: false,
+                  usesLanguageCorrection: usesLanguageCorrection
               ) else { return false }
         return regions.contains { !$0.text.isEmpty }
     }

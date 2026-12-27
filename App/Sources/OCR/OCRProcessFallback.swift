@@ -24,13 +24,15 @@ enum OCRProcessFallback {
         image: CGImage,
         languages: [String]? = nil,
         level: RecognitionLevel = .accurate,
-        detectURLs: Bool = true
+        detectURLs: Bool = true,
+        usesLanguageCorrection: Bool = true
     ) async throws -> [TextRegion] {
         try await recognize(
             image: image,
             languages: languages,
             level: level,
             detectURLs: detectURLs,
+            usesLanguageCorrection: usesLanguageCorrection,
             run: TextRecognizer.recognize,
             retry: recognizeInFreshProcess,
             router: router
@@ -43,17 +45,18 @@ enum OCRProcessFallback {
         languages: [String]?,
         level: RecognitionLevel,
         detectURLs: Bool,
-        run: @Sendable (CGImage, [String]?, RecognitionLevel, Bool) async throws -> [TextRegion],
-        retry: @escaping @Sendable (CGImage, [String]?, RecognitionLevel, Bool) throws -> [TextRegion] = recognizeInFreshProcess,
+        usesLanguageCorrection: Bool = true,
+        run: @Sendable (CGImage, [String]?, RecognitionLevel, Bool, Bool) async throws -> [TextRegion],
+        retry: @escaping @Sendable (CGImage, [String]?, RecognitionLevel, Bool, Bool) throws -> [TextRegion] = recognizeInFreshProcess,
         router: OCRFallbackRouter = OCRFallbackRouter(),
         waitForHelper: @Sendable () async throws -> Void = { try await OCRPrewarmer.shared.waitForHelper() }
     ) async throws -> [TextRegion] {
         if level == .accurate { try await waitForHelper() }
         return try await router.recognize(
-            primary: { try await run(image, languages, level, detectURLs) },
+            primary: { try await run(image, languages, level, detectURLs, usesLanguageCorrection) },
             fallback: {
                 try await Task.detached(priority: .userInitiated) {
-                    try retry(image, languages, level, detectURLs)
+                    try retry(image, languages, level, detectURLs, usesLanguageCorrection)
                 }.value
             }
         )
@@ -66,10 +69,12 @@ enum OCRProcessFallback {
         let languages: [String]?
         let level: RecognitionLevel
         let detectURLs: Bool
+        var usesLanguageCorrection = true
     }
 
     /// Arguments after the executable path. Languages travel as one
-    /// comma-separated value, or `auto` for automatic detection.
+    /// comma-separated value, or `auto` for automatic detection; language
+    /// correction follows as `1` or `0`.
     static func helperArguments(for request: HelperRequest) -> [String] {
         [
             helperArgument,
@@ -77,13 +82,14 @@ enum OCRProcessFallback {
             request.outputURL.absoluteString,
             request.level == .fast ? "fast" : "accurate",
             request.detectURLs ? "1" : "0",
-            request.languages.map { $0.joined(separator: ",") } ?? automaticLanguagesArgument
+            request.languages.map { $0.joined(separator: ",") } ?? automaticLanguagesArgument,
+            request.usesLanguageCorrection ? "1" : "0"
         ]
     }
 
     /// Parses a full command line, executable path first.
     static func helperRequest(from arguments: [String]) -> HelperRequest? {
-        guard arguments.count == 7, arguments[1] == helperArgument,
+        guard arguments.count == 8, arguments[1] == helperArgument,
               let inputURL = URL(string: arguments[2]),
               let outputURL = URL(string: arguments[3]),
               let level = recognitionLevel(for: arguments[4]) else {
@@ -97,7 +103,8 @@ enum OCRProcessFallback {
             outputURL: outputURL,
             languages: languages,
             level: level,
-            detectURLs: arguments[5] == "1"
+            detectURLs: arguments[5] == "1",
+            usesLanguageCorrection: arguments[7] == "1"
         )
     }
 
@@ -171,7 +178,8 @@ enum OCRProcessFallback {
                     at: request.inputURL,
                     languages: request.languages,
                     level: request.level,
-                    detectURLs: request.detectURLs
+                    detectURLs: request.detectURLs,
+                    usesLanguageCorrection: request.usesLanguageCorrection
                 )
                 let data = try JSONEncoder().encode(regions.map(EncodedRegion.init))
                 try data.write(to: request.outputURL, options: .atomic)
@@ -188,7 +196,8 @@ enum OCRProcessFallback {
         image: CGImage,
         languages: [String]?,
         level: RecognitionLevel,
-        detectURLs: Bool
+        detectURLs: Bool,
+        usesLanguageCorrection: Bool
     ) throws -> [TextRegion] {
         guard let executableURL = Bundle.main.executableURL else {
             throw OCRProcessFallbackError.executableNotFound
@@ -210,7 +219,8 @@ enum OCRProcessFallback {
             outputURL: outputURL,
             languages: languages,
             level: level,
-            detectURLs: detectURLs
+            detectURLs: detectURLs,
+            usesLanguageCorrection: usesLanguageCorrection
         ))
         try process.run()
         process.waitUntilExit()
@@ -227,7 +237,8 @@ enum OCRProcessFallback {
         at url: URL,
         languages: [String]?,
         level: RecognitionLevel,
-        detectURLs: Bool
+        detectURLs: Bool,
+        usesLanguageCorrection: Bool
     ) async throws -> [TextRegion] {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
@@ -237,7 +248,8 @@ enum OCRProcessFallback {
             image: image,
             languages: languages,
             level: level,
-            detectURLs: detectURLs
+            detectURLs: detectURLs,
+            usesLanguageCorrection: usesLanguageCorrection
         )
     }
 

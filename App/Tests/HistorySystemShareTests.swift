@@ -69,7 +69,7 @@ final class HistorySystemShareTests: XCTestCase {
         let older = try addScreenshot(width: 20, minute: 0, app: "Notes", pixelScale: 2)
         let newer = try addScreenshot(width: 30, minute: 1, app: "Safari")
 
-        try await share(from: HistoryFilterBar(coordinator: coordinator, selectedEntries: [newer, older]))
+        try await share(from: HistorySelectionShareButton(coordinator: coordinator, selectedEntries: [newer, older]))
 
         let files = try XCTUnwrap(panels.first).files
         XCTAssertEqual(files.map(\.lastPathComponent), ["\(filePrefix) Notes.jpeg", "\(filePrefix) Safari.jpeg"])
@@ -83,7 +83,7 @@ final class HistorySystemShareTests: XCTestCase {
     func testScreenshotsWithTheSameNameGetSeparateFiles() async throws {  // E1
         let entries = try (0..<3).map { try addScreenshot(width: 20 + $0, minute: $0) }
 
-        try await share(from: HistoryFilterBar(coordinator: coordinator, selectedEntries: entries))
+        try await share(from: HistorySelectionShareButton(coordinator: coordinator, selectedEntries: entries))
 
         let files = try XCTUnwrap(panels.first).files
         XCTAssertEqual(Set(files).count, 3)
@@ -97,7 +97,7 @@ final class HistorySystemShareTests: XCTestCase {
             try FileManager.default.removeItem(at: originalURL(of: entry))
         }
 
-        try await share(from: HistoryFilterBar(coordinator: coordinator, selectedEntries: entries))
+        try await share(from: HistorySelectionShareButton(coordinator: coordinator, selectedEntries: entries))
 
         XCTAssertEqual(failedCounts, [2])
         XCTAssertTrue(panels.isEmpty)
@@ -116,7 +116,7 @@ final class HistorySystemShareTests: XCTestCase {
 
     func testPreparingDoesNotBlockTheMainThread() async throws {  // R4
         let entries = try (0..<3).map { try addScreenshot(width: 5000, height: 3000, minute: $0, noise: true) }
-        let window = show(HistoryFilterBar(coordinator: coordinator, selectedEntries: entries))
+        let window = show(HistorySelectionShareButton(coordinator: coordinator, selectedEntries: entries))
         let clock = ContinuousClock()
         let began = clock.now
         var last = began
@@ -455,9 +455,9 @@ final class HistorySystemShareTests: XCTestCase {
 
     // MARK: - Several screenshots
 
-    func testFilterBarSharesOnlyTheScreenshotsOfAMixedSelection() async throws {  // E3, R11
+    func testSelectionShareButtonSharesOnlyTheScreenshotsOfAMixedSelection() async throws {  // E3, R11
         let screenshots = try (0..<2).map { try addScreenshot(width: 20 + $0, minute: $0) }
-        let window = show(HistoryFilterBar(
+        let window = show(HistorySelectionShareButton(
             coordinator: coordinator, selectedEntries: screenshots + [entry(mode: .recording)]
         ))
         XCTAssertTrue(accessibilityLabels(in: window).contains("Share 2 screenshots"), "\(accessibilityLabels(in: window))")
@@ -469,9 +469,9 @@ final class HistorySystemShareTests: XCTestCase {
         XCTAssertEqual(filesOfRecording, [])
     }
 
-    func testFilterBarButtonNeedsASelectedScreenshot() throws {  // E4, R11
+    func testSelectionShareButtonNeedsASelectedScreenshot() throws {  // E4, R11
         func bar(_ entries: [HistoryEntry]) -> NSWindow {
-            show(HistoryFilterBar(coordinator: coordinator, selectedEntries: entries))
+            show(HistorySelectionShareButton(coordinator: coordinator, selectedEntries: entries))
         }
         XCTAssertNil(findAnchor(in: bar([])))
         XCTAssertNil(findAnchor(in: bar([entry(mode: .recording), entry(mode: .gif)])))
@@ -488,12 +488,12 @@ final class HistorySystemShareTests: XCTestCase {
         let entries = try (0..<3).map { try addScreenshot(width: 20 + $0, minute: $0) }
         let window = makeWindow()
         let hostingView = NSHostingView(
-            rootView: HistoryFilterBar(coordinator: coordinator, selectedEntries: Array(entries[0...1]))
+            rootView: HistorySelectionShareButton(coordinator: coordinator, selectedEntries: Array(entries[0...1]))
         )
         add(hostingView, to: window)
 
         try anchor(in: window).share()
-        hostingView.rootView = HistoryFilterBar(coordinator: coordinator, selectedEntries: [entries[2]])
+        hostingView.rootView = HistorySelectionShareButton(coordinator: coordinator, selectedEntries: [entries[2]])
         hostingView.layoutSubtreeIfNeeded()
         try await wait { !self.panels.isEmpty }
         XCTAssertEqual(try XCTUnwrap(panels.first).files.map(pixelWidth), [20, 21])
@@ -509,37 +509,16 @@ final class HistorySystemShareTests: XCTestCase {
         let window = try XCTUnwrap(NSApp.windows.first { $0.title == "Screenshot History" && $0.isVisible })
         windows.append(window)
         let content = try XCTUnwrap(window.contentView)
-        XCTAssertEqual(content.bounds.width, 800)
+        XCTAssertEqual(content.bounds.width, 940)
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertNil(findAnchor(in: window))
 
-        // The first card is the newest screenshot.
-        try click(NSPoint(x: 80, y: content.bounds.height - 130), in: window)
+        // The first card is the newest screenshot, right of the sidebar.
+        try click(NSPoint(x: 300, y: content.bounds.height - 130), in: window)
         try await wait { self.findAnchor(in: window) != nil }
         try await share(in: window)
 
         XCTAssertEqual(try XCTUnwrap(panels.first).files.map(pixelWidth), [30])
-    }
-
-    func testFilterBarFitsTheDefaultWindowInEveryLanguage() throws {  // E14
-        // As many as in the history the window width was chosen for.
-        for index in 0..<530 {
-            try store.insert(entry(mode: index == 0 ? .recording : .area, minute: index))
-        }
-        let selected = Array(try store.fetchAll(filter: .screenshots).prefix(12))
-        let languages = Bundle.main.localizations.filter { $0 != "Base" }
-        XCTAssertEqual(languages.count, 12)
-        var widths: [String: CGFloat] = [:]
-        for language in languages {
-            let bar = HistoryFilterBar(coordinator: coordinator, selectedEntries: selected)
-            let view = NSHostingView(rootView: bar.environment(\.locale, Locale(identifier: language)))
-            widths[language] = view.fittingSize.width
-        }
-        let english = try XCTUnwrap(widths["en"])
-        XCTAssertGreaterThan(try XCTUnwrap(widths["fr"]), english, "The language must really change")
-        for (language, width) in widths {
-            XCTAssertLessThanOrEqual(width, 800, language)
-        }
     }
 
     func testButtonLabelsAreTranslatedInEveryLanguage() throws {

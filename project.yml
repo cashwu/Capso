@@ -19,8 +19,8 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
-    MARKETING_VERSION: "1.4.5"
-    CURRENT_PROJECT_VERSION: "82"
+    MARKETING_VERSION: "1.5.0"
+    CURRENT_PROJECT_VERSION: "83"
 
 packages:
   SharedKit:
@@ -43,6 +43,8 @@ packages:
     path: Packages/EffectsKit
   EditorKit:
     path: Packages/EditorKit
+  AgentKit:
+    path: Packages/AgentKit
   HistoryKit:
     path: Packages/HistoryKit
   ShareKit:
@@ -90,6 +92,7 @@ targets:
       - package: ExportKit
       - package: EffectsKit
       - package: EditorKit
+      - package: AgentKit
       - package: HistoryKit
       - package: ShareKit
       - package: KeyboardShortcuts
@@ -111,6 +114,8 @@ targets:
       - path: Packages/ExportKit/Tests/ExportKitTests/DualAudioFixture.swift
     dependencies:
       - target: Capso
+      - package: AgentKit
+      - package: OCRKit
       - package: SharedKit
       - package: AnnotationKit
     settings:

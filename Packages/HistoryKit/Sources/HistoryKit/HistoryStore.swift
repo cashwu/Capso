@@ -12,7 +12,7 @@ public enum HistoryFilter: Sendable, Equatable {
 
 /// Persistent store for capture history backed by SQLite via GRDB.
 public final class HistoryStore: Sendable {
-    private let dbQueue: DatabaseQueue
+    let dbQueue: DatabaseQueue
 
     /// The root directory for all history data (database + entry folders).
     public let storageDirectory: URL
@@ -23,7 +23,7 @@ public final class HistoryStore: Sendable {
     }
 
     public init(directory: URL? = nil) throws {
-        let base = directory ?? Self.defaultDirectory()
+        let base = try directory ?? Self.defaultDirectory()
         self.storageDirectory = base
 
         let fm = FileManager.default
@@ -37,17 +37,30 @@ public final class HistoryStore: Sendable {
         var config = Configuration()
         config.foreignKeysEnabled = true
         dbQueue = try DatabaseQueue(path: dbPath, configuration: config)
-        try migrate()
+        try Self.migrator().migrate(dbQueue)
     }
 
-    private static func defaultDirectory() -> URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+    // A hosted test or OCR subprocess can have the same bundle ID as the app.
+    // Only an explicit directory is safe outside a normal application launch.
+    static func defaultDirectory(
+        bundleID: String? = Bundle.main.bundleIdentifier,
+        arguments: [String] = CommandLine.arguments,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) throws -> URL {
+        guard let bundleID, !bundleID.isEmpty,
+              ![".", ".."].contains(bundleID), !bundleID.contains("/"),
+              environment["XCTestConfigurationFilePath"] == nil,
+              environment["XCTestBundlePath"] == nil,
+              arguments.first?.hasSuffix("xctest") != true,
+              arguments.dropFirst().first?.hasPrefix("--capso-ocr-") != true,
+              let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { throw CocoaError(.fileNoSuchFile) }
         return appSupport
-            .appendingPathComponent("com.awesomemacapps.capso", isDirectory: true)
+            .appendingPathComponent(bundleID, isDirectory: true)
             .appendingPathComponent("history", isDirectory: true)
     }
 
-    private func migrate() throws {
+    static func migrator() -> DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1_create_history") { db in
             try db.create(table: HistoryEntry.databaseTableName) { t in
@@ -88,14 +101,38 @@ public final class HistoryStore: Sendable {
                 t.column("sortOrder", .integer).notNull()
             }
         }
-        try migrator.migrate(dbQueue)
+        migrator.registerMigration("v4_agent_annotations") { db in
+            try db.alter(table: HistoryEntry.databaseTableName) { t in
+                t.add(column: "agentName", .text)
+                t.add(column: "hasAnnotations", .boolean).notNull().defaults(to: false)
+                t.add(column: "hasRedactions", .boolean).notNull().defaults(to: false)
+                t.add(column: "agentState", .text).notNull().defaults(to: AgentImageState.unavailable.rawValue)
+                t.add(column: "agentEpoch", .double)
+                t.add(column: "hiddenRegions", .blob)
+                t.add(column: "annotationDigest", .blob)
+                t.add(column: "sourceRevision", .blob)
+                t.add(column: "editID", .blob)
+                t.add(column: "restoreState", .text)
+            }
+        }
+        migrator.registerMigration("v5_cloud_version") { db in
+            try db.alter(table: HistoryEntry.databaseTableName) { t in
+                t.add(column: "cloudVersion", .text)
+            }
+        }
+        return migrator
     }
 
     // MARK: - Entry CRUD
 
-    public func insert(_ entry: HistoryEntry) throws {
+    public func insert(_ entry: HistoryEntry, editing edit: HistoryEdit? = nil) throws {
+        var row = entry
+        if let edit {
+            guard edit.entryID == row.id else { throw AgentReadError.unavailable }
+            row.beginEditing(edit)
+        }
         try dbQueue.write { db in
-            try entry.insert(db)
+            try row.insert(db)
         }
     }
 
@@ -138,17 +175,22 @@ public final class HistoryStore: Sendable {
         try dbQueue.write { db in
             _ = try HistoryEntry.deleteOne(db, id: id)
         }
+        let directory = entriesDirectory.appendingPathComponent(id.uuidString, isDirectory: true)
+        try? FileManager.default.removeItem(at: directory)
     }
 
     /// Set or clear the cloud share URL for a capture.
     /// Returns whether a row matched `id`. Callers can use a `false` result to
     /// defer an update while an asynchronous history insert is still pending.
     @discardableResult
-    public func setCloudURL(id: UUID, url: String?) throws -> Bool {
+    public func setCloudURL(id: UUID, url: String?, version: String? = nil) throws -> Bool {
         try dbQueue.write { db in
             try HistoryEntry
                 .filter(id: id)
-                .updateAll(db, Column("cloudURL").set(to: url)) > 0
+                .updateAll(
+                    db, Column("cloudURL").set(to: url),
+                    Column("cloudVersion").set(to: url == nil ? nil : version)
+                ) > 0
         }
     }
 
@@ -206,7 +248,8 @@ public final class HistoryStore: Sendable {
 
     public func update(_ entry: HistoryEntry) throws {
         try dbQueue.write { db in
-            try entry.update(db)
+            // A stale UI row must never restore access to the original.
+            try entry.update(db, columns: ["cloudURL", "annotationFileName"])
         }
     }
 
