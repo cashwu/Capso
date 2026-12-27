@@ -25,7 +25,7 @@
 | 擷取表格 | 框選畫面上的表格，以 Markdown 表格複製到剪貼簿 | `OCRCoordinator.startTableOCR`、`captureTable` | 選單為「擷取表格」；只支援 macOS 26 以後 |
 | 文件辨識 | Vision 辨識整份文件結構（段落、表格）的功能 | `RecognizeDocumentsRequest`、`TableRecognizer` | 沿用文字辨識的模型，擷取文字的預熱已涵蓋 |
 | 辨識引擎 | Instant OCR 與擷取表格用來辨識的方式：PaddleOCR-VL 或 Vision | `OCREngine`、`AppSettings.ocrEngine`、`OCRContent.Engine` | 預設 PaddleOCR-VL；Visual OCR 等其他功能一律 Vision |
-| PaddleOCR-VL | 在本機 Ollama 執行的 OCR 模型，Ollama 名稱 `hf.co/PaddlePaddle/PaddleOCR-VL-1.5-GGUF:latest` | `OllamaOCR`、`OllamaOCR.displayName` | 介面顯示「PaddleOCR-VL 1.5」；Ollama 名稱只用在請求，不顯示 |
+| PaddleOCR-VL | 在本機 Ollama 執行的 OCR 模型，Ollama 名稱 `hf.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF:latest` | `OllamaOCR`、`OllamaOCR.displayName` | 介面顯示「PaddleOCR-VL 1.8」；Ollama 名稱只用在請求，不顯示 |
 | Ollama | 在本機執行模型的第三方程式，Capso 只連 `127.0.0.1:11434` | `OllamaOCR`、`OllamaRecognizing` | 使用者自行安裝 |
 | 啟動 Ollama | 連不上 Ollama 時在背景開啟 Ollama app 並等待就緒 | `OllamaLaunching`、`OllamaAppLauncher`、`OllamaPhase` | 最多等 30 秒 |
 | 儲存格標記 | PaddleOCR-VL 表格輸出的 OTSL 標記：`<fcel>`、`<ecel>`、`<lcel>`、`<ucel>`、`<xcel>`、`<nl>` | `OTSLTableParser`（OCRKit 內部） | 不叫 HTML 表格 |

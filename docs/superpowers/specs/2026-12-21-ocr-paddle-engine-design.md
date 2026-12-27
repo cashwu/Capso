@@ -21,7 +21,7 @@ Capso 的擷取文字與擷取表格用 Vision。等寬字型的英文、中英�
 | Ollama 不可用時改用 Vision | 使用者選定照 Glyphnip：提示原因並打開設定頁 |
 | Visual OCR、翻譯、標註、自動遮蔽改用 PaddleOCR-VL | 這些要每段文字的位置，PaddleOCR-VL 經 Ollama 只回傳文字（P1）；使用者選定 Visual OCR 一律用 Vision |
 | 文字與表格各自選引擎 | 使用者選定一起切換 |
-| 框選前先查模型狀態（Glyphnip R3） | 缺模型時 `/api/chat` 回 404（Glyphnip P7），框選後一樣能提示並打開設定頁；不必在上游的框選流程前加一段最多 2 秒的等待。代價是缺模型時白框選一次（Claude 決定） |
+| 框選前先查模型狀態（Glyphnip R3） | 缺模型時 `/api/generate` 回 404（Glyphnip P7），框選後一樣能提示並打開設定頁；不必在上游的框選流程前加一段最多 2 秒的等待。代價是缺模型時白框選一次（Claude 決定） |
 | 啟動 Capso 時預先啟動 Ollama 或載入模型 | 每次開 Capso 都會連帶開 Ollama；模型未載入的第一次只多約 3 秒（P2） |
 | 選其他模型、改提示詞或參數 | 同 Glyphnip：已實測選定，開放後每種組合都要重驗 |
 | 自訂 Ollama 位址 | 固定 `127.0.0.1:11434` 才能保證成功條件 4 |
@@ -62,14 +62,14 @@ Capso 的擷取文字與擷取表格用 Vision。等寬字型的英文、中英�
   - 單欄：最多只有一欄的表格不輸出（使用者選定）。原因：模型會把一般段落標成單欄表格（Glyphnip P4），Vision 對這類圖提示「沒有偵測到表格」。
   - 沒有任何可輸出的表格時提示「沒有偵測到表格」，同擷取表格設計 R9。
 - **R5 停在中途**：輸出到上限（8,000 token）或時間上限時已有內容，照樣寫剪貼簿，提示改成警告「結果可能不完整」。表格停在一列中途時保留已有的格子，缺的留空（擷取表格設計 R5）；結尾沒寫完的標記（例如 `<fc`）去掉，同 Glyphnip `TableParser`。時間到時還沒有任何內容，依 R8 逾時失敗。
-- **R6 重複輸出**：同 Glyphnip R12：輸出結尾由同一段不超過 200 字元的內容連續重複至少 8 次，而且重複部分總長至少 1,500 字元時，立刻停止並失敗，提示「輸出不斷重複，請縮小範圍再試」。優先於 R5。原因：空白圖在表格模式會一直重複到上限（Glyphnip P5）。
+- **R6 重複輸出**：同 Glyphnip R12：輸出結尾由同一段不超過 200 字元的內容連續重複至少 8 次，而且重複部分總長至少 1,500 字元時，立刻停止並失敗，提示「輸出不斷重複，請縮小範圍再試」。優先於 R5。原因：模型可能一直重複到上限，例如 1.5 的空白圖表格模式（Glyphnip P5）；1.8 的空白圖回傳空字串（P7），其他圖仍可能重複。
 
 **Ollama**
 
 - **R7 啟動 Ollama**：框選完成後連不上 Ollama 時，在背景啟動 Ollama app（隱藏、不搶焦點，同 Glyphnip P13），進度提示立即改成「正在啟動 Ollama…」，最多等 30 秒；就緒後換成「正在辨識文字…」並辨識同一張圖。30 秒仍連不上時提示「Ollama 沒有回應」。Ollama 有回應但回報錯誤時不啟動，依 R11。
 - **R8 時間上限**：從送出圖片起最多 60 秒，不含 R7 的啟動時間；時間到時沒有任何內容，提示「辨識逾時」。擷取表格時，已收到的輸出組不成可輸出的表格（例如只有 `<fcel>a`）也算沒有內容。原因：模型還沒寫完，提示「沒有偵測到表格」會誤導。
 - **R9 沒有安裝 Ollama**：連不上、也找不到 Ollama app 時，提示「尚未安裝 Ollama」並打開文字辨識群組所在的設定頁。用其他方式安裝、已在 `127.0.0.1:11434` 執行的 Ollama 可以正常使用。
-- **R10 缺模型**：`/api/chat` 回 404 時，提示「尚未下載 PaddleOCR-VL 模型」並打開設定頁，不自動下載。
+- **R10 缺模型**：`/api/generate` 回 404 時，提示「尚未下載 PaddleOCR-VL 模型」並打開設定頁，不自動下載。
 - **R11 其他失敗**：連線中斷、Ollama 回報錯誤時提示 `OCR: <原因>`（同現在的格式）。R6–R11 都不寫剪貼簿，也不改用 Vision。
 - **R12 打開設定頁的時機**：R9、R10 要打開設定頁時，以既有的 `.openPreferencesTab`（`PreferencesTab.ocr`）打開。如果 `OCRCoordinator` 的框選畫面（`overlayWindows` 不是空的）正開著，只顯示提示、不打開設定頁。原因：打開設定視窗會讓 Capso 成為前景，蓋住框選畫面。截圖的框選畫面與 OCR 引導面板不在此列：它們屬於其他 coordinator，而且使用者在擷取文字之後立刻開始截圖的情況少，接受這時設定頁蓋住它。
 
@@ -86,9 +86,9 @@ Capso 的擷取文字與擷取表格用 Vision。等寬字型的英文、中英�
   - 按「啟動 Ollama」後等待就緒，最多 30 秒；失敗時在按鈕旁顯示原因（找不到 app、沒有回應，或 Ollama 回報的錯誤）。
   - Ollama 有回應但回報錯誤（例如 HTTP 500、無法解讀的清單）時也顯示「無法確認」；按「啟動 Ollama」時 Ollama 已在執行、不會重開，查詢仍回錯誤，按鈕旁顯示 Ollama 回報的原因（使用者選定，2026-12-21）。
   - 已安裝與否以模型名稱比對，不分大小寫，和 Ollama 一致。
-- **R16 下載**：同 Glyphnip R22：按「下載」才開始，可以取消，再按會接續；進度是各檔案已下載位元組總和除以模型大小（1,817,540,299 bytes），收到 `success` 前最多 99%；串流中的 `error`、沒收到 `success` 就結束、連續 60 秒沒有新回報都算失敗，顯示原因，之後重查確認已安裝（例如改用 `ollama pull` 裝好）時清掉原因；總時間沒有上限。關閉設定視窗後下載繼續；結束 Capso 時停止，下次可接續。
+- **R16 下載**：同 Glyphnip R22：按「下載」才開始，可以取消，再按會接續；進度是各檔案已下載位元組總和除以模型大小（1,817,539,783 bytes），收到 `success` 前最多 99%；串流中的 `error`、沒收到 `success` 就結束、連續 60 秒沒有新回報都算失敗，顯示原因，之後重查確認已安裝（例如改用 `ollama pull` 裝好）時清掉原因；總時間沒有上限。關閉設定視窗後下載繼續；結束 Capso 時停止，下次可接續。
 - **R17 離線模式**：依啟動時的離線模式（`NetworkPolicy`），開啟時「下載」按鈕停用並說明「離線模式下無法下載模型」。辨識與狀態查詢只連本機，照常可用（使用者選定）。在設定裡切換離線模式要重新開啟 Capso 才生效，已在下載的不停止，同翻譯與雲端分享（`offlineModeRequiresRelaunch`）。
-- **R18 本機**：只連 `http://127.0.0.1:11434`，模型 `hf.co/PaddlePaddle/PaddleOCR-VL-1.5-GGUF:latest`；請求參數同 Glyphnip（`temperature` 0、`num_ctx` 16384、`num_predict` 8000、`keep_alive` 30m）。
+- **R18 本機**：只連 `http://127.0.0.1:11434`，模型 `hf.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF:latest`，以 `/api/generate` 辨識；請求參數同 Glyphnip（`temperature` 0、`num_ctx` 16384、`num_predict` 8000、`keep_alive` 30m）。不用 `/api/chat`：1.8 的 GGUF 附的 template 在該端點不會依 `Table Recognition:` 輸出儲存格標記（P7）。
 - **R19 HTML 實體**：模型會把部分字元寫成 HTML 實體（例如 `>` 寫成 `&gt;`）。Instant OCR 在切行、去空白後，擷取表格在讀完儲存格標記、去空白後，把 `&amp;`、`&lt;`、`&gt;`、`&quot;`、`&apos;` 與數字參照（`&#39;`、`&#x41;`）轉回字元，只轉一次（`&amp;gt;` 變成 `&gt;`）；其他名稱（包括 `&nbsp;`）與無效的數字照原樣保留。原因：先讀標記，`&lt;nl&gt;` 才不會被當成換列。
 
 ## 4. 模組與介面變更
@@ -132,7 +132,7 @@ public protocol OllamaRecognizing: Sendable {
     func recognizeTables(in image: CGImage, onPhase: @escaping @Sendable (OllamaPhase) -> Void) async throws -> OllamaResult<[RecognizedTable]>
 }
 public final class OllamaOCR: OllamaRecognizing {
-    public static let displayName: String        // "PaddleOCR-VL 1.5"
+    public static let displayName: String        // "PaddleOCR-VL 1.8"
     public init(launcher: any OllamaLaunching)   // 固定 127.0.0.1:11434 與 R18 的模型
     public func modelState() async -> OllamaModelState
     /// 啟動 Ollama 並等到它有回應（R15 的按鈕）。
@@ -208,7 +208,7 @@ static func opensSettings(_ notice: OCRNotice, overlayOpen: Bool) -> Bool   // R
 | E8 | 輸出 `<fcel>a<fcel>b<nl><fcel>c` 或 `<fcel>a<fcel>b<nl><fcel>c<fc` 時達到輸出上限 | 兩者剪貼簿都是 2 欄表格，第二列「c、空」；提示「結果可能不完整」 |
 | E9 | Ollama 已安裝但沒有執行，擷取表格 | 立即顯示「正在啟動 Ollama…」，就緒後顯示「正在辨識文字…」，之後出現結果 |
 | E10 | 找不到 Ollama app 且連不上 | 提示「尚未安裝 Ollama」，打開設定頁，剪貼簿不變 |
-| E11 | `/api/chat` 回 404 | 提示「尚未下載 PaddleOCR-VL 模型」，打開設定頁，剪貼簿不變 |
+| E11 | `/api/generate` 回 404 | 提示「尚未下載 PaddleOCR-VL 模型」，打開設定頁，剪貼簿不變 |
 | E12 | 同 E11，但圖上有 QR 碼 | 同 E11，不複製 QR 碼內容（R3 失敗優先） |
 | E13 | E11 的失敗發生時，使用者正開著下一次的框選畫面 | 只顯示提示，不打開設定頁（R12） |
 | E14 | 串流持續輸出同一段 100 字元的內容 | 重複部分到 1,500 字元時停止；提示「輸出不斷重複，請縮小範圍再試」，剪貼簿不變 |
@@ -223,7 +223,7 @@ static func opensSettings(_ notice: OCRNotice, overlayOpen: Bool) -> Bool   // R
 
 ## 6. 探針結果與待驗證
 
-環境：Apple M2 Max、macOS 27.3（26C62）、2026-12-21，本機 Ollama 與 R18 的模型，repo 外的一次性腳本，請求參數同 R18。
+環境：Apple M2 Max、macOS 27.3（26C62）、2026-12-21，P1–P6 用 PaddleOCR-VL 1.5，P7、P8 於 2026-12-27 比較 1.5 與 1.8；本機 Ollama，repo 外的一次性腳本，請求參數同 R18。
 
 | # | 問題 | 結論 |
 |---|---|---|
@@ -233,8 +233,10 @@ static func opensSettings(_ notice: OCRNotice, overlayOpen: Bool) -> Bool   // R
 | P4 | 大表格與用字 | `ci-shot.png` 10 列，模型已載入 1.65 秒；英文全對，「結果」輸出成簡體「结果」 |
 | P5 | 空白圖的文字模式 | `blank.png` 的 `Spotting:` 0.50 秒回傳空字串 |
 | P6 | 一般表格、模型已載入 | Glyphnip 計畫 3.1 節與 P3：`table.png` 每次 0.3–0.6 秒（使用者在 Glyphnip 的量測，未在 Capso 重跑） |
+| P7 | 從 1.5 換成 1.8（2026-12-27，Ollama 0.40.26） | `/api/chat`：1.8 的 `Table Recognition:` 只回傳純文字，沒有儲存格標記；改用 `/api/generate` 後 `table.png` 5×5 全對，1.5 在兩個端點的表格輸出相同。空白圖兩種模式都回傳空字串 |
+| P8 | 1.5 與 1.8 的準確度（自製圖，忽略空白、全形標點視同半形） | 中英混合 60 張（10 段文字 × 2 種字型 × 3 種樣式）共 4,398 字：1.5 錯 65 字、全對 34 張；1.8 錯 46 字、全對 41 張，平均都約 0.4 秒。純指令為主的 48 張共 1,944 字：1.5 全對；1.8 把 `pytest` 讀成 `bytest`（4 張）。1.8 也曾把 `kubectl` 讀成 `kub�ctl` |
 
-Glyphnip 的 P5、P7、P8、P10、P12、P13（空白圖在表格模式重複、404 與串流錯誤、取消與接續、重複偵測不誤判、URLSession 串流、背景啟動 Ollama）沿用，未在 Capso 重跑；T1、T2 的測試與 T4 的實機驗收涵蓋。
+Glyphnip 的 P5、P7、P8、P10、P12、P13（空白圖在表格模式重複（只適用 1.5，1.8 見 P7）、404 與串流錯誤、取消與接續、重複偵測不誤判、URLSession 串流、背景啟動 Ollama）沿用，未在 Capso 重跑；T1、T2 的測試與 T4 的實機驗收涵蓋。
 
 待驗證：
 

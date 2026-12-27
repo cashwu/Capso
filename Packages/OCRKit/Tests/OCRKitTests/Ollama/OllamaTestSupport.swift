@@ -4,7 +4,7 @@ import Synchronization
 import Testing
 @testable import OCRKit
 
-let paddleModel = "hf.co/PaddlePaddle/PaddleOCR-VL-1.5-GGUF:latest"
+let paddleModel = "hf.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF:latest"
 
 /// A 2×2 white image; the fake server never looks at it.
 let testImage: CGImage = {

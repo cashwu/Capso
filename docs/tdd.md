@@ -77,7 +77,7 @@ xcodebuild test -project Capso.xcodeproj -scheme Capso -configuration Debug CODE
   ```
 
 - CI 只測試部分 package，不能以 CI 通過代替本機檢查。
-- `OCRKit` 的 `OllamaRealTests` 連這台 Mac 上的真實 Ollama（`127.0.0.1:11434`）。Ollama 沒有執行或還沒下載 PaddleOCR-VL 1.5 時，整組略過並在輸出註明原因，所以 CI 一律略過。修改 Ollama 相關程式時，本機要在 Ollama 執行、模型已下載的狀態下跑一次，並確認輸出不是 skipped：
+- `OCRKit` 的 `OllamaRealTests` 連這台 Mac 上的真實 Ollama（`127.0.0.1:11434`）。Ollama 沒有執行或還沒下載 PaddleOCR-VL 1.8 時，整組略過並在輸出註明原因，所以 CI 一律略過。修改 Ollama 相關程式時，本機要在 Ollama 執行、模型已下載的狀態下跑一次，並確認輸出不是 skipped：
 
   ```fish
   swift test --package-path Packages/OCRKit --filter OllamaRealTests

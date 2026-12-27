@@ -69,12 +69,12 @@ public final class OllamaOCR: OllamaRecognizing {
         var downloadIdle: Duration = .seconds(60)
     }
 
-    public static let displayName = "PaddleOCR-VL 1.5"
+    public static let displayName = "PaddleOCR-VL 1.8"
     /// Always local, so screenshots never leave this Mac.
     static let defaultBaseURL = URL(string: "http://127.0.0.1:11434")!
-    static let defaultModelName = "hf.co/PaddlePaddle/PaddleOCR-VL-1.5-GGUF:latest"
+    static let defaultModelName = "hf.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF:latest"
     /// Bytes of every file of the model, for download progress.
-    static let modelSize: Int64 = 1_817_540_299
+    static let modelSize: Int64 = 1_817_539_783
 
     private let launcher: any OllamaLaunching
     private let baseURL: URL
@@ -167,7 +167,7 @@ public final class OllamaOCR: OllamaRecognizing {
         do {
             let png = try Self.png(image)
             // The list only shows whether Ollama answers. Whether the model is
-            // missing is left to `/api/chat`, which may accept a name the list
+            // missing is left to `/api/generate`, which may accept a name the list
             // spells differently.
             let answers = try await installedModels(limit: limits.state) != nil
             // A cancelled query also looks like no answer; it must not launch Ollama.
@@ -204,13 +204,14 @@ public final class OllamaOCR: OllamaRecognizing {
     }
 
     private func generate(_ png: Data, prompt: String) async throws -> Output {
-        let body = ChatRequest(
-            model: modelName,
-            messages: [.init(content: prompt, images: [png.base64EncodedString()])])
+        // Not `/api/chat`: there the 1.8 model's own template makes it ignore
+        // `Table Recognition:` and return plain text.
+        let body = GenerateRequest(
+            model: modelName, prompt: prompt, images: [png.base64EncodedString()])
         var output = Output()
         do {
             output.ending = try await stream(
-                "api/chat", body: body,
+                "api/generate", body: body,
                 configuration: Self.configuration(
                     idle: limits.recognition, total: limits.recognition),
                 notFound: .modelMissing
@@ -225,11 +226,11 @@ public final class OllamaOCR: OllamaRecognizing {
 
     /// Reads one stream line; `nil` until the response is done.
     private func read(_ line: Data, into text: inout String) throws -> Output.Ending? {
-        guard let response = try? JSONDecoder().decode(ChatResponse.self, from: line) else {
+        guard let response = try? JSONDecoder().decode(GenerateResponse.self, from: line) else {
             throw Self.unreadableResponse
         }
         if let error = response.error { throw Self.reported(error) }
-        if let content = response.message?.content, !content.isEmpty {
+        if let content = response.response, !content.isEmpty {
             text += content
             if RepetitionDetector.isRepetitive(text) { throw OllamaOCRError.repetitive }
         }
@@ -352,7 +353,7 @@ public final class OllamaOCR: OllamaRecognizing {
     }
 
     private static func failure(status: Int, body: Data) -> OllamaOCRError {
-        let reason = (try? JSONDecoder().decode(ChatResponse.self, from: body))?.error
+        let reason = (try? JSONDecoder().decode(GenerateResponse.self, from: body))?.error
         return reported(reason ?? "HTTP \(status)")
     }
 
@@ -432,13 +433,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     }
 }
 
-private struct ChatRequest: Encodable {
-    struct Message: Encodable {
-        let role = "user"
-        let content: String
-        let images: [String]
-    }
-
+private struct GenerateRequest: Encodable {
     struct Options: Encodable {
         let contextLength = 16_384
         let maximumOutput = 8_000
@@ -452,14 +447,16 @@ private struct ChatRequest: Encodable {
     }
 
     let model: String
-    let messages: [Message]
+    let prompt: String
+    let images: [String]
     let options = Options()
     let stream = true
     let keepAlive = "30m"
 
     enum CodingKeys: String, CodingKey {
         case model
-        case messages
+        case prompt
+        case images
         case options
         case stream
         case keepAlive = "keep_alive"
@@ -480,16 +477,14 @@ private struct PullResponse: Decodable {
     let error: String?
 }
 
-private struct ChatResponse: Decodable {
-    struct Message: Decodable { let content: String }
-
-    let message: Message?
+private struct GenerateResponse: Decodable {
+    let response: String?
     let done: Bool?
     let doneReason: String?
     let error: String?
 
     enum CodingKeys: String, CodingKey {
-        case message
+        case response
         case done
         case doneReason = "done_reason"
         case error

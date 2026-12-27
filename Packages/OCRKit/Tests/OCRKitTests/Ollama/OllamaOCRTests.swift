@@ -18,7 +18,7 @@ struct OllamaRequestTests {
 
         let request = try #require(server.requests.last)
         #expect(request.method == "POST")
-        #expect(request.path == "/api/chat")
+        #expect(request.path == "/api/generate")
         let body = try #require(try JSONSerialization.jsonObject(with: request.body) as? [String: Any])
         #expect(body["model"] as? String == paddleModel)
         #expect(body["stream"] as? Bool == true)
@@ -26,11 +26,8 @@ struct OllamaRequestTests {
         #expect(
             body["options"] as? NSDictionary
                 == ["num_ctx": 16384, "num_predict": 8000, "temperature": 0] as NSDictionary)
-        let messages = try #require(body["messages"] as? [[String: Any]])
-        try #require(messages.count == 1)
-        #expect(messages[0]["role"] as? String == "user")
-        #expect(messages[0]["content"] as? String == prompt)
-        let images = try #require(messages[0]["images"] as? [String])
+        #expect(body["prompt"] as? String == prompt)
+        let images = try #require(body["images"] as? [String])
         try #require(images.count == 1)
         let png = try #require(Data(base64Encoded: images[0]))
         let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
@@ -46,8 +43,8 @@ struct OllamaRequestTests {
         #expect(limits.downloadIdle == .seconds(60))
         #expect(OllamaOCR.defaultBaseURL.absoluteString == "http://127.0.0.1:11434")
         #expect(OllamaOCR.defaultModelName == paddleModel)
-        #expect(OllamaOCR.modelSize == 1_817_540_299)
-        #expect(OllamaOCR.displayName == "PaddleOCR-VL 1.5")
+        #expect(OllamaOCR.modelSize == 1_817_539_783)
+        #expect(OllamaOCR.displayName == "PaddleOCR-VL 1.8")
     }
 }
 
@@ -366,9 +363,9 @@ struct OllamaModelStateTests {
         #expect(await ollama(server).modelState() == .unknown)
     }
 
-    /// R10: only `/api/chat` decides that the model is missing; the model list
+    /// R10: only `/api/generate` decides that the model is missing; the model list
     /// only shows that Ollama answers, so a running Ollama is never launched.
-    @Test func missingModelIsReportedByTheChatNotFound_E11() async throws {
+    @Test func missingModelIsReportedByTheRecognitionNotFound_E11() async throws {
         let server = try await FakeOllama { request in
             request.path == "/api/tags"
                 ? .models("other:latest")
@@ -378,11 +375,11 @@ struct OllamaModelStateTests {
         await #expect(throws: OllamaOCRError.modelMissing) {
             try await ollama(server, launcher: launcher).lines()
         }
-        #expect(server.requests.map(\.path) == ["/api/tags", "/api/chat"])
+        #expect(server.requests.map(\.path) == ["/api/tags", "/api/generate"])
         #expect(launcher.count == 0)
     }
 
-    /// The list may spell the name differently (e.g. case) while chat accepts it.
+    /// The list may spell the name differently (e.g. case) while recognition accepts it.
     @Test func modelMissingFromTheListStillRecognizes_R10() async throws {
         let server = try await FakeOllama { request in
             request.path == "/api/tags" ? .models(paddleModel.lowercased()) : .chat(["完成"])
@@ -390,8 +387,8 @@ struct OllamaModelStateTests {
         #expect(try await ollama(server).lines().value == ["完成"])
     }
 
-    /// E11: `/api/chat` answers 404, e.g. the model was removed after the check.
-    @Test func chatNotFoundMeansTheModelIsMissing_E11() async throws {
+    /// E11: `/api/generate` answers 404, e.g. the model was removed after the check.
+    @Test func recognitionNotFoundMeansTheModelIsMissing_E11() async throws {
         let server = try await readyServer(
             chat: .init(status: 404, chunks: [Data(#"{"error":"model not found"}"#.utf8)]))
         await #expect(throws: OllamaOCRError.modelMissing) { try await ollama(server).tables() }
@@ -432,7 +429,7 @@ struct OllamaLaunchTests {
         #expect(result.value == ["完成"])
         #expect(launcher.count == 1)
         #expect(phases.all == [.launchingOllama, .recognizing])
-        #expect(server.requests.last?.path == "/api/chat")
+        #expect(server.requests.last?.path == "/api/generate")
     }
 
     @Test func missingModelAfterLaunch_R10() async throws {
@@ -447,7 +444,7 @@ struct OllamaLaunchTests {
         await #expect(throws: OllamaOCRError.modelMissing) {
             try await ollama(server, launcher: launcher).lines()
         }
-        #expect(server.requests.last?.path == "/api/chat")
+        #expect(server.requests.last?.path == "/api/generate")
     }
 
     /// R7: still no answer when the launch limit runs out.
@@ -577,7 +574,7 @@ struct OllamaCancellationTests {
         let server = try await readyServer(chat: .chat(["一部分"], reason: nil, ending: .hanging))
         let ocr = ollama(server)
         let task = Task { try await ocr.lines() }
-        try await eventually { server.requests.last?.path == "/api/chat" }
+        try await eventually { server.requests.last?.path == "/api/generate" }
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
         try await eventually { server.closedByClient == 1 }
@@ -651,7 +648,7 @@ struct OllamaCancellationTests {
 struct OllamaLocalOnlyTests {
     @Test func doesNotFollowRedirects() async throws {
         let other = try await FakeOllama { _ in .chat(["outside"]) }
-        let target = other.baseURL.absoluteString + "/api/chat"
+        let target = other.baseURL.absoluteString + "/api/generate"
         let server = try await readyServer(chat: .init(status: 307, headers: ["Location": target]))
         await #expect(throws: OllamaOCRError.self) { try await ollama(server).lines() }
         #expect(other.requests.isEmpty)

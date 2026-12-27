@@ -10,7 +10,7 @@ import Synchronization
 final class FakeOllama: Sendable {
     struct Request: Sendable {
         let method: String
-        /// The path without the prefix, e.g. `/api/chat`.
+        /// The path without the prefix, e.g. `/api/generate`.
         let path: String
         let body: Data
     }
@@ -177,21 +177,20 @@ extension FakeOllama.Response {
         Self(chunks: lines.map { Data(($0 + "\n").utf8) }, ending: ending)
     }
 
-    /// An `/api/chat` stream. A `nil` reason omits the final `done` line.
+    /// An `/api/generate` stream. A `nil` reason omits the final `done` line.
     static func chat(
         _ pieces: [String], reason: String? = "stop", ending: FakeOllama.Ending = .finished
     ) -> Self {
         struct Line: Encodable {
-            struct Message: Encodable { let role = "assistant", content: String }
-            let message: Message
+            let response: String
             let done: Bool
             let doneReason: String?
         }
         var lines = pieces.map {
-            Line(message: .init(content: $0), done: false, doneReason: nil)
+            Line(response: $0, done: false, doneReason: nil)
         }
         if let reason {
-            lines.append(Line(message: .init(content: ""), done: true, doneReason: reason))
+            lines.append(Line(response: "", done: true, doneReason: reason))
         }
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase

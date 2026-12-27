@@ -17,7 +17,7 @@ private struct NoLauncher: OllamaLaunching {
 /// Serialized so the runs do not slow each other past the time limit.
 @Suite(
     .serialized,
-    .enabled("needs Ollama running on 127.0.0.1:11434 with PaddleOCR-VL 1.5 downloaded") {
+    .enabled("needs Ollama running on 127.0.0.1:11434 with PaddleOCR-VL 1.8 downloaded") {
         await OllamaOCR(launcher: NoLauncher()).modelState() == .installed
     })
 struct OllamaRealTests {
@@ -95,7 +95,7 @@ struct OllamaRealTests {
 
     // MARK: Negative
 
-    /// E11: a model Ollama does not have; `/api/chat` answers 404 (R10).
+    /// E11: a model Ollama does not have; `/api/generate` answers 404 (R10).
     @Test func missingModelIsReported_E11() async throws {
         let missing = OllamaOCR(
             launcher: NoLauncher(), baseURL: OllamaOCR.defaultBaseURL,
@@ -119,11 +119,9 @@ struct OllamaRealTests {
         }
     }
 
-    /// R6 (Glyphnip P5): a blank image in table mode repeats until stopped.
-    @Test func blankImageInTableModeIsRepetitive_R6() async throws {
-        await #expect(throws: OllamaOCRError.repetitive) {
-            try await ocr.recognizeTables(in: try image("blank"), onPhase: { _ in })
-        }
+    /// P7: a blank image in table mode gives no table (version 1.5 repeated until stopped).
+    @Test func blankImageInTableModeHasNoTable_P7() async throws {
+        #expect(try await tables(try image("blank")).isEmpty)
     }
 
     /// E1 (P5): a blank image in text mode gives no text, not repetition.
