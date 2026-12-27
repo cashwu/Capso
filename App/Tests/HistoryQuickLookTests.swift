@@ -104,7 +104,11 @@ final class HistoryQuickLookTests: XCTestCase {
 
     func testTheGridScrollsToTheShownCapture() async throws {  // R1
         try await openPreview(on: 3)
-        let scrollView = try XCTUnwrap(scrollViews().first)
+        // All rows fit in the default height.
+        window.setContentSize(NSSize(width: 940, height: 420))
+        try await settle()
+        let scrollView = try XCTUnwrap(gridScrollView)
+        XCTAssertGreaterThan(try XCTUnwrap(scrollView.documentView).frame.height, scrollView.contentView.bounds.height)
         let top = scrollView.contentView.bounds.minY
 
         pressInPreview(.down)
@@ -380,6 +384,23 @@ final class HistoryQuickLookTests: XCTestCase {
         XCTAssertEqual(savePanels, [])
     }
 
+    func testSpaceInTheSearchFieldTypesASpace() async throws {
+        try await showWindow()
+        try await move(to: 3)
+        let find = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: "f", charactersIgnoringModifiers: "f",
+            isARepeat: false, keyCode: 3
+        ))
+        XCTAssertTrue(window.performKeyEquivalent(with: find))
+        try await wait { self.window.firstResponder is NSTextView }
+
+        press(.space)
+
+        try await wait { self.coordinator.searchText == " " }
+        XCTAssertEqual(preview.opens, 0)
+    }
+
     func testArrowsMoveThePreviewAfterTab() async throws {  // space-saves E2, R1
         try await showKeyWindow()
         try await move(to: 3)
@@ -597,7 +618,7 @@ final class HistoryQuickLookTests: XCTestCase {
         history.show()
         historyWindow = history
         window = try XCTUnwrap(NSApp.windows.first { $0 is QLPreviewPanelDelegate && $0.isVisible })
-        XCTAssertEqual(window.contentView?.bounds.width, 800)
+        XCTAssertEqual(window.contentView?.bounds.width, 940)
         try await settle()
     }
 
@@ -632,7 +653,9 @@ final class HistoryQuickLookTests: XCTestCase {
     /// Clicks a card in the first row of the grid.
     private func clickCard(_ column: Int) throws {
         let content = try XCTUnwrap(window.contentView)
-        try click(NSPoint(x: 80 + Double(column - 1) * 195, y: content.bounds.height - 130))
+        let grid = frameInWindow(try XCTUnwrap(gridScrollView))
+        let stride = HistoryGridLayout(width: grid.width, largestDay: captures.count).cardWidth + HistoryGridLayout.spacing
+        try click(NSPoint(x: grid.minX + 80 + Double(column - 1) * stride, y: content.bounds.height - 130))
     }
 
     /// Clicks even while another app is in front, where the history grid would ignore the first click.
@@ -709,6 +732,11 @@ final class HistoryQuickLookTests: XCTestCase {
         guard sharedFiles.count > count else { return }
         let widths = try sharedFiles[count].map { try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: $0))).pixelsWide }
         XCTAssertEqual(Set(widths), Set(items.map { 10 + $0 }), file: file, line: line)
+    }
+
+    /// The sidebar scrolls too, and is narrower than the grid.
+    private var gridScrollView: NSScrollView? {
+        scrollViews().max { $0.bounds.width < $1.bounds.width }
     }
 
     private func scrollViews() -> [NSScrollView] {

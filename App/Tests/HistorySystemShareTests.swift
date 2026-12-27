@@ -478,10 +478,6 @@ final class HistorySystemShareTests: XCTestCase {
         let one = bar([entry(mode: .window)])
         XCTAssertNotNil(findAnchor(in: one))
         XCTAssertTrue(accessibilityLabels(in: one).contains("Share 1 screenshot"))
-        // Left of Export PDF.
-        let labels = accessibilityLabels(in: one)
-        let share = try XCTUnwrap(labels.firstIndex(of: "Share 1 screenshot"))
-        XCTAssertEqual(labels.firstIndex(of: "Export PDF (1)"), share + 1, "\(labels)")
     }
 
     func testChangingTheSelectionAfterPressingDoesNotChangeTheShare() async throws {  // R12
@@ -516,6 +512,10 @@ final class HistorySystemShareTests: XCTestCase {
         // The first card is the newest screenshot, right of the sidebar.
         try click(NSPoint(x: 300, y: content.bounds.height - 130), in: window)
         try await wait { self.findAnchor(in: window) != nil }
+        // Left of Export PDF.
+        let labels = accessibilityLabels(in: window)
+        let shareIndex = try XCTUnwrap(labels.firstIndex(of: "Share 1 screenshot"), "\(labels)")
+        XCTAssertEqual(labels.firstIndex(of: "Export PDF (1)"), shareIndex + 1, "\(labels)")
         try await share(in: window)
 
         XCTAssertEqual(try XCTUnwrap(panels.first).files.map(pixelWidth), [30])
