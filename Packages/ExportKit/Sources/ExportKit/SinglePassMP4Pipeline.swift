@@ -200,14 +200,15 @@ enum SinglePassMP4Pipeline {
 
         let contentSize = effects?.compositor.outputSize ?? video.displaySize
         let targetSize = ExportEncodingProfile.targetDimensions(sourceSize: contentSize, quality: quality)
-        let fps = effects?.frameRate(for: video, timeline: timeline)
-            ?? (timeline.hasSpeedChanges ? video.steadyFPS : video.fps)
+        let timing = await effects?.timing(for: video, timeline: timeline)
+        timing?.extendShortTail(of: videoTrack, duration: totalDuration.seconds)
+        let fps = timing?.fps ?? (timeline.hasSpeedChanges ? video.steadyFPS : video.fps)
         let output: AVAssetReaderOutput
         var encodedSize = targetSize
         var transform = CGAffineTransform.identity
         var colorProperties: [String: Any]?
 
-        if let effects {
+        if let effects, let timing {
             let compositionOutput = AVAssetReaderVideoCompositionOutput(
                 videoTracks: [videoTrack],
                 videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
@@ -216,7 +217,7 @@ enum SinglePassMP4Pipeline {
                 for: workingAsset,
                 timeline: timeline,
                 targetSize: targetSize,
-                fps: fps
+                timing: timing
             )
             output = compositionOutput
             colorProperties = FrameEffects.outputColorProperties
@@ -257,6 +258,7 @@ enum SinglePassMP4Pipeline {
             readRange: nil,
             sessionRange: CMTimeRange(start: .zero, duration: totalDuration),
             video: (output, input),
+            timing: timing,
             audioTracks: workingAudio,
             normalizationGain: normalizeAudio
                 ? normalizationGain(for: workingAsset, audioTracks: workingAudio, timeRange: nil) : nil,
@@ -302,6 +304,7 @@ enum SinglePassMP4Pipeline {
         readRange: CMTimeRange?,
         sessionRange: CMTimeRange,
         video: (output: AVAssetReaderOutput, input: AVAssetWriterInput),
+        timing: FrameEffects.Timing? = nil,
         audioTracks: [MixTrack],
         normalizationGain: Float?,
         quality: ExportQuality,
@@ -339,7 +342,8 @@ enum SinglePassMP4Pipeline {
         }
 
         let job = TranscodeJob(
-            reader: reader, writer: writer, lanes: lanes, sessionRange: sessionRange, audioGain: normalizationGain
+            reader: reader, writer: writer, lanes: lanes, sessionRange: sessionRange, audioGain: normalizationGain,
+            timing: timing
         )
         try await job.run { fraction in
             progress?(fraction)
@@ -474,8 +478,8 @@ private extension VideoCodec {
 /// Drains reader outputs into writer inputs on a private queue.
 ///
 /// `@unchecked Sendable`: the AVFoundation objects are only touched from `queue`
-/// until draining ends, and from the awaiting task after that. Only the
-/// lock-protected `cancelled` flag is shared.
+/// until draining ends, and from the awaiting task after that. Other threads
+/// only signal readiness or update the lock-protected cancellation flag.
 private final class TranscodeJob: @unchecked Sendable {
     typealias Lane = (output: AVAssetReaderOutput, input: AVAssetWriterInput)
 
@@ -483,15 +487,19 @@ private final class TranscodeJob: @unchecked Sendable {
     private let writer: AVAssetWriter
     /// The video lane comes first; its timestamps drive progress.
     private let lanes: [Lane]
+    private let timing: FrameEffects.Timing?
     private let sessionRange: CMTimeRange
     /// Applied, with limiting, to every lane but the video's.
     private let audioGain: Float?
     private let queue = DispatchQueue(label: "com.capso.export.drain", qos: .userInitiated)
     private let cancelled = OSAllocatedUnfairLock(initialState: false)
+    private let inputReady = DispatchSemaphore(value: 0)
 
     init(
-        reader: AVAssetReader, writer: AVAssetWriter, lanes: [Lane], sessionRange: CMTimeRange, audioGain: Float?
+        reader: AVAssetReader, writer: AVAssetWriter, lanes: [Lane], sessionRange: CMTimeRange, audioGain: Float?,
+        timing: FrameEffects.Timing?
     ) {
+        self.timing = timing
         self.reader = reader
         self.writer = writer
         self.lanes = lanes
@@ -506,11 +514,13 @@ private final class TranscodeJob: @unchecked Sendable {
                     continuation.resume(with: Result { try self.drain(onProgress: onProgress) })
                 }
             }
+            onProgress(0.95)
             await writer.finishWriting()
             try checkCancelled()
             guard writer.status == .completed else { throw writerError() }
         } onCancel: {
             cancelled.withLock { $0 = true }
+            inputReady.signal()
         }
     }
 
@@ -544,8 +554,19 @@ private final class TranscodeJob: @unchecked Sendable {
 
     /// Pulls one sample per lane in turn so the reader's buffers stay balanced.
     private func pump(onProgress: (Double) -> Void) throws {
+        // Video and audio share this queue. Either input can unblock the writer.
+        // Observe before checking readiness so a transition cannot be missed.
+        let observations = lanes.map { lane in
+            lane.input.observe(\.isReadyForMoreMediaData, options: [.new]) { [inputReady] _, change in
+                if change.newValue == true { inputReady.signal() }
+            }
+        }
+        defer { observations.forEach { $0.invalidate() } }
+
+        var pendingJoins = Set(timing?.joins.values.map { $0 } ?? [])
         var active = Set(lanes.indices)
         var reported = 0.0
+        var lastReport = SuspendingClock.now
         while !active.isEmpty {
             try checkCancelled()
             // A failed writer never becomes ready again, so waiting on it would hang.
@@ -562,19 +583,49 @@ private final class TranscodeJob: @unchecked Sendable {
                         active.remove(index)
                         return
                     }
+                    if index == 0, timing?.holdsPreviousFrame(at: sample.presentationTimeStamp.seconds) == true {
+                        return
+                    }
                     if index > 0, let audioGain { try applyGainAndLimiter(to: sample, gain: audioGain) }
-                    guard lane.input.append(sample) else { throw writerError() }
+                    var frame = sample
+                    if index == 0, !pendingJoins.isEmpty, let join = timing?.join(at: sample.presentationTimeStamp.seconds) {
+                        pendingJoins.remove(join)
+                        // Do not hold the pre-cut picture until the next grid tick.
+                        let start = CMTime(seconds: join, preferredTimescale: 600_000)
+                        if start != sample.presentationTimeStamp {
+                            var info = CMSampleTimingInfo(
+                                duration: sample.duration + (sample.presentationTimeStamp - start),
+                                presentationTimeStamp: start, decodeTimeStamp: .invalid
+                            )
+                            var copy: CMSampleBuffer?
+                            guard CMSampleBufferCreateCopyWithNewTiming(
+                                allocator: nil, sampleBuffer: sample, sampleTimingEntryCount: 1,
+                                sampleTimingArray: &info, sampleBufferOut: &copy
+                            ) == noErr, let copy else { throw ExportError.frameExtractionFailed }
+                            frame = copy
+                        }
+                    }
+                    guard lane.input.append(frame) else { throw writerError() }
                     guard index == 0 else { return }
                     let elapsed = CMSampleBufferGetPresentationTimeStamp(sample) - sessionRange.start
                     let fraction = 0.05 + 0.9 * elapsed.seconds / sessionRange.duration.seconds
-                    if fraction.isFinite, fraction >= reported + 0.01 {
+                    // One percent can take minutes on long projects. Report actual
+                    // advances during slow encodes, never while the writer is stuck.
+                    if fraction.isFinite, fraction > reported,
+                       fraction >= reported + 0.01 || lastReport.duration(to: .now) >= .seconds(10) {
+                        lastReport = .now
                         reported = min(0.95, fraction)
                         onProgress(reported)
                     }
                 }
             }
-            if idle { Thread.sleep(forTimeInterval: 0.001) }
+            if idle {
+                // Writer failure may never signal readiness. Recheck its status periodically.
+                _ = inputReady.wait(timeout: .now() + .milliseconds(50))
+            }
         }
+        // A missing final tick must never prolong a clear frame across a cut.
+        guard pendingJoins.isEmpty else { throw ExportError.frameExtractionFailed }
     }
 
     /// Changes the Float32 samples in place, keeping the buffer's timing and format.

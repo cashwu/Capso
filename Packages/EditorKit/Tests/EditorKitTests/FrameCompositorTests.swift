@@ -8,6 +8,35 @@ import CoreGraphics
 
 @Suite("FrameCompositor")
 struct FrameCompositorTests {
+    @Test("While the player seeks, effects already follow the first retained instant")
+    func cutPreview() {
+        let cuts = [TrimRegion(startTime: 0, endTime: 1), TrimRegion(startTime: 2.06, endTime: 4),
+                    TrimRegion(startTime: 3, endTime: 5.1), TrimRegion(startTime: 5.1, endTime: 6)]
+        let mask = RecordingEffectSegment(startTime: 3, endTime: 7, payload: .blur(.init()))
+        #expect(TrimRegion.playbackTime(0, skipping: cuts) == 1)
+        #expect(TrimRegion.playbackTime(2.05, skipping: cuts) == 2.05)
+        for clock in [2.06, 2.067, 4.0, 5.999, 6.0] {
+            let time = TrimRegion.playbackTime(clock, skipping: cuts)
+            #expect(time == 6)
+            #expect([mask].blurChanges(from: 2.05, to: time))
+        }
+        #expect(TrimRegion.playbackTime(7.1, skipping: cuts) == 7.1)
+    }
+
+    @Test("Held frames update when the active mask changes, including on a backwards seek")
+    func maskTransitions() {
+        let masks = [
+            RecordingEffectSegment(startTime: 3, endTime: 5, payload: .blur(.init())),
+            RecordingEffectSegment(startTime: 5, endTime: 8, payload: .blur(.init(radius: 25)))
+        ]
+        #expect(masks.blurChanges(from: 2.99, to: 3))
+        #expect(!masks.blurChanges(from: 3, to: 4.99))
+        #expect(masks.blurChanges(from: 4, to: 6))
+        #expect(!masks.blurChanges(from: 6, to: 8))
+        #expect(masks.blurChanges(from: 8, to: 8.01))
+        #expect(masks.blurChanges(from: 9, to: 4))
+    }
+
 
     private func makeTestImage(width: Int = 1920, height: Int = 1080, color: CIColor = .red) -> CIImage {
         CIImage(color: color).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
@@ -62,6 +91,26 @@ struct FrameCompositorTests {
         let result = compositor.compose(frame: source, zoomTransform: .identity, cursorPosition: nil, cursorImage: nil)
         #expect(result.extent.width == 2000)
         #expect(result.extent.height == 1160)
+    }
+
+    @Test("Only fixed background layers persist across frames", arguments: [
+        BackgroundColorType.solid, .gradient, .liquidGlass,
+    ])
+    func backgroundFollowsSource(_ type: BackgroundColorType) {
+        var style = BackgroundStyle(enabled: true, padding: 24, cornerRadius: 10, shadowEnabled: true)
+        style.colorType = type
+        let size = CGSize(width: 160, height: 120)
+        let renderer = FrameCompositor(sourceSize: size, backgroundStyle: style, outputScale: 1)
+        func draw(_ color: CIColor) -> [UInt8] {
+            let frame = makeTestImage(width: 160, height: 120, color: color)
+            let result = renderer.compose(frame: frame, zoomTransform: .identity, cursorPosition: nil, cursorImage: nil)
+            return renderedBytes(result, width: Int(renderer.outputSize.width), height: Int(renderer.outputSize.height))
+        }
+        let first = draw(.red)
+        let second = draw(.blue)
+        #expect(first != second)
+        #expect((first.prefix(4) == second.prefix(4)) == (type != .liquidGlass))
+        #expect(draw(.red) == first)
     }
 
     @Test("Background disabled returns source dimensions")
@@ -268,6 +317,15 @@ struct FrameCompositorTests {
             time: 2
         )
 
+        // A pending seek can still show the old pixels after the effects clock jumped.
+        let cut = TrimRegion(startTime: 2, endTime: 5)
+        for clock in [2.0, 2.05, 2.08] {
+            let seek = compositor.compose(
+                frame: source, zoomTransform: .identity, cursorPosition: nil, cursorImage: nil,
+                blurEffects: [effect], time: TrimRegion.playbackTime(clock, skipping: [cut]), sampleTime: clock
+            )
+            #expect(renderedBytes(seek, width: 120, height: 80) == renderedBytes(active, width: 120, height: 80))
+        }
         #expect(inactive.extent == source.extent)
         #expect(active.extent == source.extent)
         #expect(

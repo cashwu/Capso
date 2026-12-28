@@ -16,6 +16,35 @@ struct InterruptedRecordingTests {
         return url
     }
 
+    @Test(arguments: [true, false], [true, false])
+    func cursorPolicySurvivesStopAndRecovery(visible: Bool, editor: Bool) throws {
+        let defaults = makeDefaults()
+        let video = try makeFile()
+        let telemetry = try makeFile()
+        defer { [video, telemetry].forEach { try? FileManager.default.removeItem(at: $0) } }
+
+        var preferences = RecordingConfig(windowID: 1)
+        preferences.configureCursor(visible: visible, openEditorAfterRecording: editor)
+        let started = preferences
+        #expect(started.showCursor == (visible && !editor))
+        InterruptedRecording.mark(video, cursorTelemetryURL: telemetry,
+                                  showsCursor: started.drawsCursorOverlay, defaults: defaults)
+
+        // Changing preferences after capture starts must not change either saved decision.
+        preferences.configureCursor(visible: !visible, openEditorAfterRecording: !editor)
+        let result = RecordingResult(fileURL: video, duration: 2, config: started, size: .zero)
+        let recovered = try #require(InterruptedRecording.take(defaults: defaults))
+        #expect(result.showsCursorInEditor == (visible && editor))
+        #expect(recovered.showsCursor == result.showsCursorInEditor)
+        #expect(recovered.cursorTelemetryURL?.path == telemetry.path)
+    }
+
+    @Test func bakedCursorTakesPrecedenceOverAnOverlayRequest() {
+        var config = RecordingConfig(captureRect: .zero, displayID: 1, showCursor: true)
+        config.showsCursorInEditor = true
+        #expect(!config.drawsCursorOverlay)
+    }
+
     @Test func failedHistoryInsertSurvivesAnotherRecordingAndSuccessForgetsOnlyItsOwnFiles() throws {
         let defaults = makeDefaults()
         let video = try makeFile()
@@ -60,6 +89,24 @@ struct InterruptedRecordingTests {
         InterruptedRecording.forget(video, defaults: defaults)
         ScreenRecorder.removeStaleRecordings(in: folder, before: .distantFuture, defaults: defaults)
         #expect(try fm.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+
+    @Test func pendingInsertKeepsEntryIDAcrossRelaunches() throws {
+        let defaults = makeDefaults()
+        let file = try makeFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let source = AgentRecordingSource(agentName: "Tester", appName: "Editor", bundleID: "test.app", windowTitle: "")
+        InterruptedRecording.mark(file, agentSource: source, defaults: defaults)
+        InterruptedRecording.awaitHistoryInsert(defaults: defaults)
+        let id = UUID()
+        InterruptedRecording.associate(file, with: id, defaults: defaults)
+        for _ in 0..<2 {
+            let pending = try #require(InterruptedRecording.prepareAgentRecovery(defaults: defaults).first)
+            #expect(pending.entryID == id)
+            #expect(pending.agentSource == source)
+        }
+        InterruptedRecording.forget(file, defaults: defaults)
+        #expect(InterruptedRecording.prepareAgentRecovery(defaults: defaults).isEmpty)
     }
 
     @Test("Nothing to recover when no recording was marked")
