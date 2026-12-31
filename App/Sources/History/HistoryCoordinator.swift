@@ -1,4 +1,5 @@
 // App/Sources/History/HistoryCoordinator.swift
+import AccountKit
 import AppKit
 import AVFoundation
 import ImageIO
@@ -74,13 +75,23 @@ final class HistoryCoordinator {
     @ObservationIgnored
     var savePanelPresentation = SavePanelPresentation.historySheet
     let recordingExports = HistoryRecordingExports()
+    // A card can leave the grid and be recreated while its upload is queued.
+    let uploads = UploadRegistry()
     /// A nil ID revokes every recording when history is cleared.
     @ObservationIgnored var onRecordingRevoked: ((UUID?, Bool) -> Void)?
     /// Opens a recording from history in the video editor.
     var onEditRecording: ((HistoryRecordingSource) -> Void)?
 
     private var historyWindow: HistoryWindow?
-    private var annotationWindow: AnnotationEditorWindow?
+    @ObservationIgnored private var editors: [UUID: AnnotationEditorWindow] = [:]
+    @ObservationIgnored private var saves: [UUID: Task<Bool, Never>] = [:]
+    @ObservationIgnored private var reopenAfterSave: UUID?
+    // A hidden save or a restored draft must survive switching entries.
+    @ObservationIgnored private var regularEditorID: UUID?
+    @ObservationIgnored var presentEditor: (AnnotationEditorWindow) -> Void = { $0.show() }
+    @ObservationIgnored var reportSaveFailure: (AnnotationEditorWindow) -> Void = {
+        EditedImageUpload.showFailure(String(localized: "Failed to save screenshot"), editor: $0)
+    }
     private var pinnedControllers: [PinnedScreenshotController] = []
     private let dragFileStore = QuickAccessDragFileStore()
     private let networkPolicy: NetworkPolicy
@@ -724,7 +735,8 @@ final class HistoryCoordinator {
     /// `imageRevision` is the revision that was uploaded; 0 is the image as captured.
     /// The link is dropped if the image was replaced since.
     @discardableResult
-    func setCloudURL(id: UUID, url: String, imageRevision: Int = 0, version: String? = nil) -> Bool {
+    func setCloudURL(id: UUID, url: String, imageRevision: Int = 0, version: String? = nil,
+                     allowPendingInsert: Bool = true) -> Bool {
         guard let store, imageRevisions[id, default: 0] == imageRevision else { return false }
         do {
             if try store.setCloudURL(id: id, url: url, version: version) {
@@ -734,17 +746,147 @@ final class HistoryCoordinator {
                 return true
             }
         } catch {
-            print("Failed to persist cloud URL: \(error)")
+            print("Failed to persist cloud URL")
         }
         // A fast upload can finish before the detached history insert.
-        pendingCloudURLs.hold(url: url, for: id, version: version)
+        if allowPendingInsert { pendingCloudURLs.hold(url: url, for: id, version: version) }
         return false
     }
 
-    func uploadEntry(_ entry: HistoryEntry, deletePrevious: Bool = false) async throws -> URL {
+    func uploadIsObsolete(_ history: UploadHistory) -> Bool {
+        guard let store, !pendingCloudURLs.contains(history.id),
+              let exists = try? store.containsEntry(history.id) else { return false }
+        return !exists || recordingVersionChanged(history)
+    }
+
+    private func recordingVersionChanged(_ history: UploadHistory) -> Bool {
+        guard let version = history.version, let manifest = storedManifestURL(for: history.id) else { return false }
+        return recordingExports.version(at: manifest) != version
+    }
+
+    @discardableResult
+    func recoverUpload(_ result: UploadResult) async -> Bool {
+        guard let item = result.history, let store else { return false }
+        let link = result.link.absoluteString
+        return await store.restoreCloudURLWhenReady(id: item.id, url: link, version: item.version) {
+            !pendingCloudURLs.contains(item.id) && imageRevisions[item.id, default: 0] == 0
+                && !recordingVersionChanged(item)
+        } didRestore: {
+            updateCachedLinks(where: { $0.id == item.id && ($0.cloudURL == nil || $0.cloudURL == link) },
+                              url: link, version: item.version)
+        }
+    }
+
+    func removeUploadedLink(_ link: URL) {
+        let url = link.absoluteString
+        for (id, held) in pendingCloudURLs.heldURLsForPersistence where held == url {
+            pendingCloudURLs.completePersistence(id: id)
+        }
+        guard let store, (try? store.clearCloudURL(url)) != nil else { return }
+        updateCachedLinks(where: { $0.cloudURL == url }, url: nil, version: nil)
+    }
+
+    private func updateCachedLinks(where matches: (HistoryEntry) -> Bool, url: String?, version: String?) {
+        func update(_ rows: inout [HistoryEntry]) {
+            for index in rows.indices where matches(rows[index]) {
+                rows[index].cloudURL = url
+                rows[index].cloudVersion = version
+            }
+        }
+        update(&timeline)
+        update(&activeCollectionEntries)
+        refreshCategory()
+    }
+
+    func uploadHandle(for id: UUID, revision: Int = 0) -> UploadRegistry.Handle {
+        .init(uploads, id: id, revision: revision)
+    }
+
+    private func imageUploadHandle(for entry: HistoryEntry) -> UploadRegistry.Handle {
+        var handle = uploadHandle(for: entry.id, revision: imageRevisions[entry.id, default: 0])
+        handle.editedImage = entry.sourceRevision != nil
+        return handle
+    }
+
+    func recordingUploadHandle(for id: UUID, version: String) -> UploadRegistry.Handle {
+        .init(uploads, id: id, recordingVersion: version)
+    }
+
+    func uploadActivity(for id: UUID) -> UploadActivity? {
+        uploadHandle(for: id, revision: imageRevisions[id, default: 0]).activity ?? uploads.draftActivity(id)
+    }
+
+    func uploadActivity(for entry: HistoryEntry) -> UploadActivity? {
+        guard entry.isRecording else { return uploadActivity(for: entry.id) }
+        guard uploads[entry.id] != nil, let url = storedManifestURL(for: entry.id) else { return nil }
+        let version = recordingExports.version(at: url)
+        return recordingUploadHandle(for: entry.id, version: version).activity
+    }
+
+    // An automatic transfer does not own a render slot. A manual raw upload
+    // does, so its replacement waits for it to release that slot.
+    func replaceableRecordingTransfer(_ entry: HistoryEntry) -> UploadActivity? {
+        guard entry.isRecording, recordingExports.phases[entry.id] == .uploading,
+              let original = recordingUploadHandle(for: entry.id, version: "raw").activity,
+              recordingState(entry) != .untouched else { return nil }
+        return original
+    }
+
+    func startUpload(
+        _ entry: HistoryEntry, deleteOld: Bool = false, onFailure: @escaping (Error) -> Void
+    ) {
+        let previous = replaceableRecordingTransfer(entry)
+        guard recordingExports.phases[entry.id] == nil || previous != nil else { return }
+        let snapshot: HistoryRecordingExport?
+        do {
+            // Flush pending edits before matching an in-flight request. Render
+            // these same bytes even if another save lands before the task runs.
+            snapshot = entry.isRecording ? try recordingSnapshot(entry, action: .upload) : nil
+        } catch {
+            // An unreadable edit must not leave its original uploading instead.
+            if let original = recordingUploadHandle(for: entry.id, version: "raw").activity {
+                original.cancel()
+                onFailure(RecordingDeliveryError.originalStopped(error.localizedDescription))
+            } else {
+                onFailure(error)
+            }
+            return
+        }
+        let handle = snapshot.map { recordingUploadHandle(for: entry.id, version: $0.version) }
+            ?? imageUploadHandle(for: entry)
+        handle.start { activity in
+            do {
+                _ = await previous?.task?.value
+                try Task.checkCancellation()
+                return try await self.uploadEntry(
+                    entry, deletePrevious: deleteOld, snapshot: snapshot, progress: activity.report
+                )
+            } catch {
+                if CaptureCoordinator.uploadFailureMessage(error) != nil { onFailure(error) }
+                throw error
+            }
+        }
+    }
+
+    func uploadEntry(
+        _ entry: HistoryEntry, deletePrevious: Bool = false,
+        snapshot: HistoryRecordingExport? = nil,
+        progress: @escaping @MainActor (UploadProgress) -> Void = { _ in }
+    ) async throws -> URL {
         guard let coord = shareCoordinator else { throw ShareError.notConfigured }
         if entry.isRecording {
-            return try await uploadHistoryRecording(entry, using: coord, deletePrevious: deletePrevious)
+            let recording = try snapshot ?? recordingSnapshot(entry, action: .upload)
+            var previous = entry
+            // The card may predate a just-finished automatic upload. Respect an
+            // explicit choice to keep a link that was already shown.
+            if recording.version != "raw", previous.cloudURL == nil,
+               let saved = timeline.first(where: { $0.id == entry.id }), saved.cloudVersion == "raw" {
+                previous = saved
+            }
+            return try await uploadHistoryRecording(
+                previous, snapshot: recording, using: coord,
+                deletePrevious: deletePrevious || previous.cloudURL != entry.cloudURL, progress: progress
+            )
         }
         guard let sourceURL = fullImageURL(for: entry) else {
             throw ShareError.unknown("Source file not found")
@@ -752,39 +894,62 @@ final class HistoryCoordinator {
 
         let imageRevision = imageRevisions[entry.id, default: 0]
         let prepared = try await prepareUpload(sourceURL: sourceURL, mode: entry.captureMode)
-        defer { prepared.removeTemporaryFile() }
+        defer { withExtendedLifetime(prepared) {} }
 
-        let cloudURL = try await coord.upload(file: prepared.url, contentType: prepared.contentType)
-        setCloudURL(id: entry.id, url: cloudURL.absoluteString, imageRevision: imageRevision)
-        return cloudURL
+        var saved = false
+        let link = try await coord.upload(file: prepared.url, contentType: prepared.contentType, progress: progress) { url in
+            saved = self.setCloudURL(id: entry.id, url: url.absoluteString, imageRevision: imageRevision)
+        }
+        if saved && deletePrevious && UploadActivity.current?.publishedAfterCancel != true, let warning = await deletePreviousFile(entry, replacingWith: link, using: coord) {
+            recordingExports.notify(entry.id, warning)
+        }
+        return link
     }
 
     /// Upload a just-completed recording without waiting for its asynchronous
     /// history insert. The pending-entry bridge above persists the URL once the
     /// row exists, while history-disabled users still get the share link.
-    func uploadRecording(url: URL, mode: HistoryCaptureMode, entryID: UUID) async throws -> URL {
-        guard let coord = shareCoordinator else {
+    func uploadRecording(url: URL, mode: HistoryCaptureMode, entryID: UUID,
+                         using captured: ShareCoordinator? = nil,
+                         progress: @escaping @MainActor (UploadProgress) -> Void = { _ in },
+                         waitForCopy: @MainActor () async -> Void = {}) async throws -> URL {
+        guard let coord = captured ?? shareCoordinator else {
             throw ShareError.notConfigured
         }
 
         let prepared = try await prepareUpload(sourceURL: url, mode: mode)
-        defer { prepared.removeTemporaryFile() }
+        defer { withExtendedLifetime(prepared) {} }
 
-        let cloudURL = try await coord.upload(file: prepared.url, contentType: prepared.contentType)
-        setCloudURL(id: entryID, url: cloudURL.absoluteString, version: "raw")
-        return cloudURL
+        // Prepare both files in parallel, but let the automatic file copy
+        // finish before the transfer can put its link on the clipboard.
+        await waitForCopy()
+        return try await coord.upload(file: prepared.url, contentType: prepared.contentType, progress: progress) { url in
+            self.setCloudURL(id: entryID, url: url.absoluteString, version: "raw")
+        }
+    }
+
+    func deletePreviousFile(_ entry: HistoryEntry, replacingWith link: URL, using sharing: ShareCoordinator) async -> String? {
+        guard let old = entry.cloudURL.flatMap(URL.init(string:)), old != link else { return nil }
+        let key = old.lastPathComponent
+        do {
+            if let cloud = sharing.destination as? CloudDestination {
+                try await cloud.delete(links: [old])
+                return nil
+            }
+            guard !key.isEmpty, sharing.destination.publicURL(for: key) == old else {
+                throw ShareError.notConfigured
+            }
+            try await sharing.destination.delete(key: key)
+            return nil
+        } catch {
+            return String(localized: "Couldn’t delete the previous cloud file.")
+        }
     }
 
     private struct PreparedUpload {
         let url: URL
         let contentType: String
-        let temporaryURL: URL?
-
-        func removeTemporaryFile() {
-            if let temporaryURL {
-                try? FileManager.default.removeItem(at: temporaryURL)
-            }
-        }
+        let staging: UploadStaging?
     }
 
     private func prepareUpload(sourceURL: URL, mode: HistoryCaptureMode) async throws -> PreparedUpload {
@@ -806,43 +971,73 @@ final class HistoryCoordinator {
             return PreparedUpload(
                 url: sourceURL,
                 contentType: type?.preferredMIMEType ?? "image/png",
-                temporaryURL: nil
+                staging: nil
             )
         }
 
         let quality = settings.exportQuality
         let codec = settings.videoExportCodec
-        let temporaryURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-            .appendingPathExtension(fileExtension)
-        try await Task.detached(priority: .userInitiated) {
+        let staging = try UploadStaging()
+        let temporaryURL = staging.directory.appending(path: "export." + fileExtension)
+        let export = Task.detached(priority: .userInitiated) {
             try await Self.exportVideo(
-                from: sourceURL,
-                to: temporaryURL,
-                format: format,
-                exportQuality: quality,
-                codec: codec
+                from: sourceURL, to: temporaryURL, format: format, exportQuality: quality, codec: codec
             )
-        }.value
-        return PreparedUpload(
-            url: temporaryURL,
-            contentType: contentType,
-            temporaryURL: temporaryURL
-        )
+        }
+        try await withTaskCancellationHandler {
+            try await export.value
+        } onCancel: { export.cancel() }
+        return PreparedUpload(url: temporaryURL, contentType: contentType, staging: staging)
     }
 
-    /// Delete the cloud copy for an entry using the last path component of its cloudURL as the key.
-    /// Failure is silently swallowed — the local delete proceeds regardless.
-    func deleteCloudCopy(for entry: HistoryEntry) async {
-        guard let coord = shareCoordinator,
-              let cloudURLString = entry.cloudURL,
-              let key = URL(string: cloudURLString)?.lastPathComponent,
-              !key.isEmpty else { return }
-        do {
-            try await coord.destination.delete(key: key)
-        } catch {
-            print("Cloud delete failed (proceeding with local delete): \(error)")
+    /// Delete only from the selected destination. A batch gets one notice,
+    /// even when several files were shared through the other destination.
+    func deleteEntries(_ entries: [HistoryEntry], alsoDeleteCloud: Bool,
+                       notices: CloudUploadNotices = CloudAccess.shared.notices) async {
+        let links = alsoDeleteCloud ? Set(entries.compactMap { $0.cloudURL.flatMap(URL.init(string:)) }) : []
+        var missingCloud = false
+        var failedCloud = false
+        var skippedCloud = false
+        var skippedOwn = false
+        var failed = false
+        if !links.isEmpty {
+            let cloudLinks = links.filter(CloudDestination.isShareLink)
+            let ownLinks = links.subtracting(cloudLinks)
+            if let destination = shareCoordinator?.destination as? CloudDestination {
+                skippedOwn = !ownLinks.isEmpty
+                do { try await destination.delete(links: cloudLinks) { missingCloud = true } }
+                catch { failedCloud = true }
+            } else if let destination = shareCoordinator?.destination {
+                skippedCloud = !cloudLinks.isEmpty
+                for link in ownLinks {
+                    guard !link.lastPathComponent.isEmpty else { failed = true; continue }
+                    do { try await destination.delete(key: link.lastPathComponent) }
+                    catch { failed = true }
+                }
+            } else {
+                failed = true
+            }
         }
+        deleteLocalEntries(entries)
+        var messages: [String] = []
+        if skippedCloud {
+            messages.append(String(localized: "Capso Cloud files are still public. Delete them in Manage Files."))
+        }
+        if skippedOwn {
+            messages.append(String(localized: "Files in your own storage are still public. Delete them there."))
+        }
+        if missingCloud {
+            messages.append(String(localized: "Some files weren’t found in this account. They may already be deleted or belong to another account."))
+        }
+        if failed || failedCloud {
+            messages.append(String(localized: "Some files couldn’t be deleted and may still be public."))
+        }
+        guard !messages.isEmpty else { return }
+        var actions: [CloudUploadNotices.Action] = []
+        if skippedCloud || failedCloud {
+            actions.append((String(localized: "Manage Files…"), { CloudUploadProblem.Action.files.open() }))
+        }
+        notices.present(messages.joined(separator: "\n"), actions: actions)
     }
 
     // MARK: - Save Capture to History
@@ -1097,7 +1292,7 @@ final class HistoryCoordinator {
                 }
             } catch {
                 // Keep the URL in the tracker so a later load can retry.
-                print("Failed to persist pending cloud URL: \(error)")
+                print("Failed to persist pending cloud URL")
             }
         }
     }
@@ -1120,12 +1315,21 @@ final class HistoryCoordinator {
     // MARK: - Actions
 
     func deleteEntry(_ entry: HistoryEntry) {
-        guard let store else { return }
+        deleteLocalEntries([entry])
+    }
+
+    private func deleteLocalEntries(_ entries: [HistoryEntry]) {
+        guard let store, !entries.isEmpty else { return }
         do {
-            recordingExports.cancel(entry.id)
-            try store.delete(id: entry.id)
-            if entry.isRecording { onRecordingRevoked?(entry.id, true) }
-            clearDragFileCache(for: entry)
+            for entry in entries {
+                uploads.cancel(entry.id)
+                recordingExports.cancel(entry.id)
+            }
+            try store.delete(ids: entries.map(\.id))
+            for entry in entries {
+                if entry.isRecording { onRecordingRevoked?(entry.id, true) }
+                clearDragFileCache(for: entry)
+            }
             loadEntries()
         } catch {
             print("Failed to delete history entry: \(error)")
@@ -1149,6 +1353,7 @@ final class HistoryCoordinator {
     func clearAll() {
         guard let store else { return }
         do {
+            uploads.cancelAll()
             recordingExports.cancelAll()
             try HistoryCleanup.clearAll(store: store)
             onRecordingRevoked?(nil, true)
@@ -1314,12 +1519,14 @@ final class HistoryCoordinator {
     }
 
     /// Wait for the durable editing marker before accepting any user edits.
-    func showEditor(_ window: AnnotationEditorWindow, editing edit: HistoryEdit?) {
-        guard let edit, pendingCaptures[edit.entryID] == nil else { window.show(); return }
+    func showEditor(_ window: AnnotationEditorWindow, editing edit: HistoryEdit?, fromHistory: Bool = false) {
+        guard let edit, pendingCaptures[edit.entryID] == nil else { presentEditor(window); return }
         let pending = imageReplacement
         Task { [weak window] in
-            guard await pending?.value == true else { window?.close(); return }
-            window?.show()
+            let marked = await pending?.value == true
+            guard let window, !fromHistory || editors[edit.entryID] === window else { return }
+            guard marked else { window.close(); return }
+            presentEditor(window)
         }
     }
 
@@ -1405,6 +1612,52 @@ final class HistoryCoordinator {
         }.value
     }
 
+    var savingHistoryEdits: Bool { !saves.isEmpty }
+
+    // Snapshot synchronously so a failure between Quit and the first await
+    // cannot disappear from the set of saves that must succeed.
+    func finishHistoryEdits() -> Task<Bool, Never> {
+        let pending = Array(saves.values)
+        return Task {
+            var success = true
+            var batch = pending
+            while !batch.isEmpty {
+                for task in batch {
+                    if !(await task.value) { success = false }
+                }
+                batch = Array(saves.values)
+            }
+            return success
+        }
+    }
+
+    private func saveEdit(_ rendered: AnnotationExport, entry: HistoryEntry, pixelScale: CGFloat, edit: HistoryEdit?) {
+        let id = entry.id
+        guard let editor = editors[id], saves[id] == nil else { return }
+        if regularEditorID == id { regularEditorID = nil }
+        editor.orderOut(nil)
+        let write = replaceImage(for: entry, with: rendered.renderedImage, pixelScale: pixelScale,
+                                 edit: edit, snapshot: rendered.snapshot)
+        saves[id] = Task {
+            let saved = await write.value
+            saves[id] = nil
+            let reopen = reopenAfterSave == id
+            if reopen { reopenAfterSave = nil }
+            // A failed read is not proof that the user deleted the entry.
+            if !saved, (try? store?.containsEntry(id)) != false {
+                presentEditor(editor)
+                reportSaveFailure(editor)
+                return false
+            }
+            editor.closeAfterExport()
+            if saved, reopen, let latest = timeline.first(where: { $0.id == id })
+                ?? activeCollectionEntries.first(where: { $0.id == id }) {
+                editEntry(latest)
+            }
+            return true
+        }
+    }
+
     func editEntry(_ entry: HistoryEntry) {
         if !isScreenshot(entry) {
             if let videoURL = fullImageURL(for: entry) {
@@ -1413,15 +1666,22 @@ final class HistoryCoordinator {
             }
             return
         }
+        reopenAfterSave = nil
+        if regularEditorID != entry.id, let draft = editors[entry.id] {
+            if let regularEditorID { editors[regularEditorID]?.close() }
+            if saves[entry.id] != nil { reopenAfterSave = entry.id }
+            else { presentEditor(draft) }
+            return
+        }
         guard let image = loadFullImage(for: entry) else { return }
+        if let regularEditorID { editors[regularEditorID]?.close() }
         let pixelScale = pixelScale(for: entry)
 
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }
             ?? NSScreen.main
 
-        annotationWindow?.close()
-        annotationWindow = nil
         let edit = entry.captureMode == .pdfPage ? nil : beginAnnotationEdit(id: entry.id, sourceRevision: entry.sourceRevision)
+        let transfers = EditorUploads(source: imageUploadHandle(for: entry))
         let window = AnnotationEditorWindow(
             image: image,
             anchorScreen: screen,
@@ -1432,18 +1692,17 @@ final class HistoryCoordinator {
             screenshotOutput: settings.screenshotOutputOptions,
             screenshotFilenameTemplate: settings.screenshotFilenameTemplate,
             includeAnnotations: edit != nil,
+            transfers: transfers,
             onExternalExport: { [weak self] in self?.recordExport($0, for: edit) },
             onCloseUnchanged: { [weak self] in self?.closeUnchanged(edit) },
             onSave: { [weak self] rendered in
-                _ = self?.replaceImage(for: entry, with: rendered.renderedImage, pixelScale: pixelScale,
-                                       edit: edit, snapshot: rendered.snapshot)
-                self?.annotationWindow = nil
-                return true
+                self?.saveEdit(rendered, entry: entry, pixelScale: pixelScale, edit: edit)
+                // The coordinator closes the retained editor only after commit.
+                return false
             },
             onCopy: { [weak self] rendered in
                 self?.recordExport(rendered, for: edit)
                 self?.copyScreenshotToClipboard(rendered.renderedImage, pixelScale: pixelScale)
-                self?.annotationWindow = nil
             },
             onPin: { [weak self] rendered, frame in
                 self?.recordExport(rendered, for: edit)
@@ -1455,20 +1714,19 @@ final class HistoryCoordinator {
                     date: entry.createdAt,
                     pixelScale: pixelScale
                 )
-                self?.annotationWindow = nil
             },
             onUpload: { [weak self] rendered in
-                guard let self, let editor = self.annotationWindow else { return false }
+                guard let self, let editor = self.editors[entry.id] else { return false }
                 guard let url = await EditedImageUpload.uploadFromEditor(
                     rendered.renderedImage,
                     pixelScale: pixelScale,
                     output: self.settings.screenshotOutputOptions,
                     using: self.shareCoordinator,
                     networkPolicy: self.networkPolicy,
-                    editor: editor
+                    editor: editor, handle: transfers.selected
                 ) else { return false }
                 // Saved or discarded meanwhile: the entry must keep that outcome.
-                guard self.annotationWindow === editor else { return false }
+                guard self.editors[entry.id] === editor, self.saves[entry.id] == nil else { return false }
                 let saved = await self.replaceImage(
                     for: entry, with: rendered.renderedImage, pixelScale: pixelScale, cloudURL: url.absoluteString,
                     edit: edit, snapshot: rendered.snapshot
@@ -1479,11 +1737,13 @@ final class HistoryCoordinator {
                 return saved
             },
             onClose: { [weak self] in
-                self?.annotationWindow = nil
+                self?.editors[entry.id] = nil
+                if self?.regularEditorID == entry.id { self?.regularEditorID = nil }
             }
         )
-        annotationWindow = window
-        showEditor(window, editing: edit)
+        editors[entry.id] = window
+        regularEditorID = entry.id
+        showEditor(window, editing: edit, fromHistory: true)
     }
 
     /// Replaces an entry's image. `cloudURL` is the link to `image` itself; a link to the
@@ -1496,11 +1756,10 @@ final class HistoryCoordinator {
         cloudURL: String? = nil,
         edit: HistoryEdit? = nil, snapshot: AnnotationSnapshot? = nil
     ) -> Task<Bool, Never> {
-        guard isScreenshot(entry), let store, let fullURL = fullImageURL(for: entry) else {
+        guard isScreenshot(entry), let store, fullImageURL(for: entry) != nil else {
             return Task { false }
         }
         let activeEdit = recordsAnnotations ? edit : nil
-        let thumbnailURL = fullURL.deletingLastPathComponent().appendingPathComponent(entry.thumbnailFileName)
         let previous = imageReplacement
         // Counted at both ends: an upload that starts in between may read either image.
         imageRevisions[entry.id, default: 0] += 1
@@ -1508,30 +1767,17 @@ final class HistoryCoordinator {
         let task = Task { () -> Bool in
             _ = await previous?.value
             let saved = await Task.detached(priority: .userInitiated) { () -> Bool in
+                guard let png = ImageUtilities.pngData(from: image, pixelScale: pixelScale),
+                      let thumbnail = ThumbnailGenerator.generateThumbnail(from: image) else { return false }
                 do {
-                    if let activeEdit { try store.prepareExport(activeEdit) }
-                    guard let pngData = ImageUtilities.pngData(from: image, pixelScale: pixelScale) else { return false }
-                    let previousData = try Data(contentsOf: fullURL)
-                    try pngData.write(to: fullURL, options: [.atomic])
-                    do {
-                        try store.replaceSource(id: entry.id, width: image.width, height: image.height,
-                                                fileSize: Int64(pngData.count), cloudURL: cloudURL)
-                    } catch {
-                        // Keep the image and the stored link in step.
-                        try? previousData.write(to: fullURL, options: [.atomic])
-                        throw error
-                    }
-                    if let activeEdit, let snapshot {
-                        try store.publish(snapshot, for: activeEdit, flattened: true)
-                    }
+                    try await store.saveEditedImage(id: entry.id, png: png, thumbnail: thumbnail,
+                                                    width: image.width, height: image.height, cloudURL: cloudURL,
+                                                    edit: activeEdit, snapshot: snapshot)
+                    return true
                 } catch {
-                    print("Failed to replace history image: \(error)")
+                    print("Failed to save history edit (code \((error as NSError).code))")
                     return false
                 }
-                if let thumbnailData = ThumbnailGenerator.generateThumbnail(from: image) {
-                    try? thumbnailData.write(to: thumbnailURL, options: [.atomic])
-                }
-                return true
             }.value
             imageRevisions[entry.id, default: 0] += 1
             if saved {

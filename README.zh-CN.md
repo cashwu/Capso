@@ -49,21 +49,6 @@ brew install --cask capso
 
 ---
 
-## 赞助商
-
-<p align="center">
-  <a href="https://www.infistar.cc/register?aff=XSJXPGN2&ref_source=link">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset=".github/assets/sponsors/infistar-dark.png" />
-      <img src=".github/assets/sponsors/infistar-light.png" alt="Infistar.cc (赞助)" />
-    </picture>
-  </a>
-  <br />
-  <sub>赞助</sub>
-</p>
-
----
-
 ## 为什么要做这个？
 
 市面上好用的 macOS 截图工具都需要付费，CleanShot X 卖 $29，Cap (cap.so) 要 $58。它们确实做得很好，但我们觉得截图录屏这样的基础功能，不应该被付费墙挡住。
@@ -126,7 +111,8 @@ Capso 是我们送给 macOS 社区的礼物。也希望它能成为一个现代 
 - **多画幅画布与背景**：支持 `Auto`、`16:9`、`4:3`、`1:1`、`4:5`、`9:16`，内置 6 套精选渐变、Liquid Glass、柔和投影与单遍快速导出
 
 ### 云端分享（可选）
-- **自带存储** — 让 Capso 上传到你自己的 Cloudflare R2、AWS S3、腾讯云 COS 或阿里云 OSS 存储桶，我们从不运营托管服务
+- **自带存储** — 让 Capso 上传到你自己的 Cloudflare R2、AWS S3、腾讯云 COS 或阿里云 OSS 存储桶
+- **[Capso Cloud](https://capso.app)** — 可选的付费服务，登录后可通过链接分享截图和录屏
 - **一键上传** — 截图后点击 Quick Access 中的云图标，在标注编辑器或 All-in-One 里按 **⌘U** 上传标注后的图片，或用 **⌥⇧0** 快捷键一步完成"截图并分享"
 - **历史记录集成** — 在历史窗口中可以上传旧截图，或一键复制任意已分享过的链接
 - **设置向导** —— 偏好设置 → 云端分享，约 5 分钟完成配置，自带"测试连接"和"重置配置"

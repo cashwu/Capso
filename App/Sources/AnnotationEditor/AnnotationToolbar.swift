@@ -33,6 +33,7 @@ struct AnnotationToolbar: View {
     let onCopy: () -> Void
     let onPin: () -> Void
     let isUploading: Bool
+    let activity: UploadActivity?
     let onUpload: () -> Void
     let dragThumbnail: NSImage
     let onPrepareDrag: () -> Void
@@ -89,8 +90,8 @@ struct AnnotationToolbar: View {
 
     private var toolGroup: some View {
         AnnotationToolbarToolGroup(
-            currentTool: currentTool,
-            onSelect: { currentTool = $0 }
+            currentTool: $currentTool,
+            isEditingText: isEditingText
         )
     }
 
@@ -238,13 +239,15 @@ struct AnnotationToolbar: View {
             AnnotationToolbarIconButton(systemName: "pin", help: "Pin", action: onPin)
                 .keyboardShortcut("p", modifiers: .command)
 
-            if isUploading {
+            if let activity {
+                UploadProgressButton(activity: activity, size: CGSize(width: 30, height: 28))
+            } else if isUploading {
                 AnnotationToolbarUploadProgress()
             } else {
                 AnnotationToolbarIconButton(
                     systemName: "icloud.and.arrow.up",
                     help: "Upload to Cloud",
-                    action: onUpload
+                    action: { handleUploadClick(onUpload) }
                 )
                 .keyboardShortcut("u", modifiers: .command)
             }
@@ -322,8 +325,13 @@ struct AnnotationToolbar: View {
 }
 
 extension AnnotationTool {
-    var localizedShortcutHelpTitle: String {
-        AnnotationToolShortcut.helpTitle(localizedToolName, for: self)
+    // Seed each window once. Observing this preference would switch tools
+    // in every open editor when a different window handles a shortcut.
+    static var lastUsed: AnnotationTool {
+        get {
+            UserDefaults.standard.string(forKey: "annotationLastTool").flatMap(AnnotationTool.init(rawValue:)) ?? .arrow
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "annotationLastTool") }
     }
 
     var localizedToolName: String {

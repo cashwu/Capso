@@ -401,8 +401,8 @@ final class QuickAccessSystemShareTests: XCTestCase {
     // MARK: - Helpers
 
     private struct UnusedDestination: ShareDestination {
-        func publicURL(for key: String) -> URL { URL(fileURLWithPath: key) }
-        func upload(file: URL, key: String, contentType: String) async throws -> URL { throw URLError(.unsupportedURL) }
+        func publicURL(for key: String) -> URL? { URL(fileURLWithPath: key) }
+        func upload(file: URL, key: String, contentType: String, events: UploadEvents) async throws -> URL { throw URLError(.unsupportedURL) }
         func delete(key: String) async throws {}
         func validateConfig() async throws {}
     }
@@ -477,7 +477,7 @@ final class QuickAccessSystemShareTests: XCTestCase {
             dimensions: "8×6", capturedAt: Date(), sourceAppName: nil, sourceWindowTitle: nil,
             screenshotOutput: settings.screenshotOutputOptions, screenshotFilenameTemplate: filePrefix,
             targetLanguageDisplay: nil, shareCoordinator: shareCoordinator, autoUpload: false,
-            onUploadSucceeded: nil, onCopy: {}, onSave: {}, onSaveAs: {}, onAnnotate: {}, onOCR: {},
+            uploadHandle: UploadRegistry.Handle(), onUploadSucceeded: nil, onCopy: {}, onSave: {}, onSaveAs: {}, onAnnotate: {}, onOCR: {},
             onTranslate: {}, onPin: {}, onPreview: {}, onDragStarted: {}, onDragEnded: { _ in },
             onSystemShareActiveChanged: { _ in }, onHoverChanged: { _ in }, onClose: {}, onExpand: {}
         )

@@ -23,6 +23,7 @@ enum SettingsSearch {
     static func matches(
         _ query: String,
         includeUpdates: Bool,
+        includeCloud: Bool = false,
         localize: (String) -> String = { NSLocalizedString($0, comment: "") }
     ) -> [Entry] {
         func fold(_ text: String) -> String {
@@ -37,6 +38,7 @@ enum SettingsSearch {
         var contains: [Entry] = []
         var others: [Entry] = []
         for entry in index {
+            if !includeCloud && (entry.tab == .cloud || entry == agentUploads) { continue }
             if !includeUpdates && entry.group == "Updates" { continue }
             let labels = [fold(entry.label), fold(localize(entry.label))]
             let keys = [entry.group, entry.tab.title, entry.sublabel].compactMap { $0 } + entry.keywords
@@ -52,6 +54,9 @@ enum SettingsSearch {
         }
         return prefixes + contains + others
     }
+
+    private static let agentUploads = Entry(.agents, "Privacy", "Allow Upload Requests",
+        "Ask every time before sharing a screenshot or recording on Capso Cloud.")
 
     static let index: [Entry] = [
         .init(.general, "Language", "Interface Language", keywords: ["System Default", "语言", "語言"]),
@@ -145,6 +150,15 @@ enum SettingsSearch {
               ],
               targetsGroup: true),
 
+        .init(.cloud, "Account", "Account", keywords: [
+            "Capso Cloud", "Sign In…", "Login", "Email", "Send Code", "Sign Out", "Subscription", "Subscribe Monthly", "Subscribe for One Year",
+            "Devices", "This Mac", "Rename Mac", "Sign Out…", "Choose a Mac to sign out",
+            "Manage…", "Request a Refund…", "Renew for One Year", "Contact Us…",
+            "Changed your mind?", "Not happy with it?", "Problem with a payment?",
+            "Monthly", "One year", "Sign in to use Capso Cloud",
+            "Sign out of Capso Cloud on this Mac?", "Still confirming. This can take a minute.",
+        ], targetsGroup: true),
+
         .init(.agents, "", "Allow AI agents to use Capso",
               "Read screenshots and annotations, and capture windows open on the current desktop", keywords: ["MCP"]),
         .init(.agents, "Connections", "Claude Code", keywords: ["MCP", "Connect"]),
@@ -153,6 +167,7 @@ enum SettingsSearch {
         .init(.agents, "Connections", "Other Clients", keywords: ["MCP", "Copy Configuration"]),
         .init(.agents, "Approved Agents", "Approved Agents", keywords: ["Remove", "Signer"], targetsGroup: true),
         .init(.agents, "Privacy", "Hide Credentials", "Try to hide credentials in images and text. Some may be missed."),
+        agentUploads,
 
         .init(.export, "Quality", "Export Quality", "Applies to video and GIF exports", targetsGroup: true),
         .init(.export, "Quality", "Video Codec", "HEVC creates smaller files; H.264 is most compatible"),
@@ -205,11 +220,18 @@ enum SettingsSearch {
         .init(.shortcuts, "Customizable Shortcuts", "Translate Selected Text"),
         .init(.shortcuts, "Customizable Shortcuts", "Translate Typed Text"),
         .init(.shortcuts, "Customizable Shortcuts", "Capture Previous Area"),
+        .init(.shortcuts, "Customizable Shortcuts", "Adjust Previous Area"),
         .init(.shortcuts, "Customizable Shortcuts", "Record Area"),
         .init(.shortcuts, "Customizable Shortcuts", "Record Full Screen"),
         .init(.shortcuts, "Customizable Shortcuts", "Screenshot History"),
         .init(.shortcuts, "Contextual Shortcuts", "Contextual Shortcuts",
               keywords: ["Center 1:1 from click", "Selection", "Quick Access", "Window Capture", "All-in-One"],
               targetsGroup: true),
+        .init(.shortcuts, "Annotation Tools", "Annotation Tools",
+              keywords: [
+                  "Press 1–9 or ⌘1–⌘9 to select the first nine tools in the toolbar. Letter shortcuts stay the same.",
+                  "Number keys", "数字键", "數字鍵", "Select", "Arrow", "Line", "Rectangle", "Ellipse", "Text",
+                  "Draw", "Pixelate / Blur", "Counter", "Highlighter", "Spotlight", "Magnifier",
+              ], targetsGroup: true),
     ]
 }

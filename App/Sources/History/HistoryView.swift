@@ -607,14 +607,14 @@ extension HistoryView {
                     .foregroundStyle(.tertiary)
 
                 if entries.contains(where: { [.area, .fullscreen, .window].contains($0.captureMode) }) {
-                    Button {
-                        coordinator.exportAsPDF(entries)
-                    } label: {
+                    let export = { coordinator.exportAsPDF(entries) }
+                    Button(action: export) {
                         Image(systemName: "doc.richtext")
                             .font(.system(size: 11))
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
+                    .cardActionKeys(export)
                     .focused($gridFocus, equals: .export(title))
                     .help("Export Screenshots as PDF")
                 }
@@ -799,14 +799,7 @@ extension HistoryView {
         selection = nextID.map { [$0] } ?? []
         anchorID = nextID
         for entry in entries { coordinator.recordingExports.cancel(entry.id) }
-        Task {
-            for entry in entries {
-                if alsoDeleteCloud, entry.cloudURL != nil {
-                    await coordinator.deleteCloudCopy(for: entry)
-                }
-                coordinator.deleteEntry(entry)
-            }
-        }
+        Task { await coordinator.deleteEntries(entries, alsoDeleteCloud: alsoDeleteCloud) }
     }
 
     // MARK: - Empty State
@@ -1079,6 +1072,7 @@ struct HistoryCollectionCard: View {
             HistoryToolbarCell { Image(systemName: systemImage) }
         }
         .buttonStyle(.plain)
+        .cardActionKeys(action)
         .help(help)
     }
 

@@ -540,8 +540,8 @@ final class HistorySystemShareTests: XCTestCase {
     // MARK: - History
 
     private struct UnusedDestination: ShareDestination {
-        func upload(file: URL, key: String, contentType: String) async throws -> URL { throw ShareError.notConfigured }
-        func publicURL(for key: String) -> URL { URL(fileURLWithPath: "/\(key)") }
+        func upload(file: URL, key: String, contentType: String, events: UploadEvents) async throws -> URL { throw ShareError.notConfigured }
+        func publicURL(for key: String) -> URL? { URL(fileURLWithPath: "/\(key)") }
         func delete(key: String) async throws {}
         func validateConfig() async throws {}
     }

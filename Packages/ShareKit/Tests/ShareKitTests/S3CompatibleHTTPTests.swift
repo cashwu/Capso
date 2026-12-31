@@ -450,10 +450,19 @@ struct S3CompatibleHTTPTests {
         )
     }
 
-    @Test("maps unknown XML code with message")
+    @Test("never forwards XML or signed addresses to error messages")
     func mapsUnknownXMLCode() {
-        let body = Data("<Error><Code>SlowDown</Code><Message>wait</Message></Error>".utf8)
-        #expect(S3CompatibleHTTP.mapResponseError(statusCode: 503, body: body) == .unknown("SlowDown: wait"))
+        let body = Data("<Error><Code>SlowDown</Code><Message>https://example.invalid/?signature=private</Message></Error>".utf8)
+        #expect(S3CompatibleHTTP.mapResponseError(statusCode: 503, body: body) == .serverFailure)
+    }
+
+    @Test("unrecognized response bodies never reach the user", arguments: [400, 403, 500, 502])
+    func redactsUpstreamErrors(status: Int) {
+        let body = Data("<Error><Code>InternalError</Code><Message>private</Message></Error>".utf8)
+        let mapped = S3CompatibleHTTP.mapResponseError(statusCode: status, body: body)
+        #expect(mapped == (status == 403 ? .invalidCredentials : .serverFailure))
+        #expect(!String(describing: mapped).contains("private"))
+        #expect(!String(describing: mapped).contains("InternalError"))
     }
 
     @Test("maps HTTP status fallbacks without XML")
@@ -462,11 +471,34 @@ struct S3CompatibleHTTPTests {
         #expect(S3CompatibleHTTP.mapResponseError(statusCode: 403, body: Data()) == .invalidCredentials)
         #expect(S3CompatibleHTTP.mapResponseError(statusCode: 413, body: Data()) == .quotaExceeded)
         #expect(S3CompatibleHTTP.mapResponseError(statusCode: 507, body: Data()) == .quotaExceeded)
-        #expect(S3CompatibleHTTP.mapResponseError(statusCode: 500, body: Data()) == .unknown("HTTP 500"))
+        #expect(S3CompatibleHTTP.mapResponseError(statusCode: 500, body: Data()) == .serverFailure)
         #expect(
             S3CompatibleHTTP.mapResponseError(statusCode: 500, body: Data("boom".utf8))
-                == .unknown("HTTP 500: boom")
+                == .serverFailure
         )
+    }
+
+    private final class FailedDelete: URLProtocol, @unchecked Sendable {
+        static let key = UUID().uuidString + ".png"
+        override class func canInit(with request: URLRequest) -> Bool {
+            request.httpMethod == "DELETE" && request.url?.host == "127.0.0.1" && request.url?.lastPathComponent == key
+        }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            let reply = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: reply, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    @Test func signedDeletePropagatesServerFailureToHistory() async throws {
+        try #require(URLProtocol.registerClass(FailedDelete.self))
+        defer { URLProtocol.unregisterClass(FailedDelete.self) }
+        let config = ShareConfig(provider: .s3, urlPrefix: "http://127.0.0.1", bucket: "test",
+                                 fields: ["region": "us-east-1", "endpoint": "http://127.0.0.1"])
+        let destination = S3Destination(config: config, accessKey: "test", secretKey: "test")
+        await #expect(throws: ShareError.serverFailure) { try await destination.delete(key: FailedDelete.key) }
     }
 
     // MARK: - Destinations / public URL

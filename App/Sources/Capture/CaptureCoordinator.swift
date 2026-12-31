@@ -8,6 +8,7 @@ import UserNotifications
 import AnnotationKit
 import HistoryKit
 import CaptureKit
+import ExportKit
 import OCRKit
 import SharedKit
 import ShareKit
@@ -483,6 +484,39 @@ final class CaptureCoordinator {
         }
     }
 
+    /// Open All-in-One with the last captured area already selected, so it can
+    /// be moved or resized before capturing. Falls back to a new selection when
+    /// there is no saved area, or its display is no longer connected.
+    func adjustPreviousArea() {
+        guard !isCaptureSelectionActive else { return }
+        isSelectionFlowStarting = true
+        pendingAction = .default
+        rememberSourceApplication()
+        scheduleSelectionStart { [weak self] in
+            guard let self else { return }
+            guard let area = Self.previousArea(
+                in: self.settings.lastCaptureSelection,
+                connectedDisplayIDs: NSScreen.screens.map(\.displayID)
+            ), let screen = NSScreen.screens.first(where: { $0.displayID == area.displayID }) else {
+                self.showFrozenAllInOneOverlay()
+                return
+            }
+            self.showFrozenAllInOneToolbar(selectionRect: area.rect, screen: screen)
+        }
+    }
+
+    /// The saved area, if there is one and its display is still connected.
+    static func previousArea(
+        in selection: StoredCaptureSelection?,
+        connectedDisplayIDs: [CGDirectDisplayID]
+    ) -> (rect: CGRect, displayID: CGDirectDisplayID)? {
+        guard case let .area(x, y, width, height, screenID) = selection,
+              connectedDisplayIDs.contains(screenID) else {
+            return nil
+        }
+        return (CGRect(x: x, y: y, width: width, height: height), screenID)
+    }
+
     private func startAreaCapture(action: PostCaptureAction) {
         guard !isCaptureSelectionActive else { return }
         pendingAction = action
@@ -764,6 +798,21 @@ final class CaptureCoordinator {
         attachWindowSnapCandidates(to: overlayWindows)
     }
 
+    /// Freeze the screens and go straight to the All-in-One tools for a known area.
+    /// An area that doesn't match the active preset opens as Freeform, so it can
+    /// still be resized; the saved preset is left alone.
+    private func showFrozenAllInOneToolbar(selectionRect: CGRect, screen: NSScreen) {
+        dismissOverlay()
+        let frozenScreens = captureFrozenScreens()
+        showFreezeWindows(frozenScreens)
+        showAllInOneToolbar(
+            selectionRect: selectionRect,
+            screen: screen,
+            frozenImage: frozenScreens.first { $0.0.displayID == screen.displayID }?.1,
+            freeformUnlessPresetMatches: true
+        )
+    }
+
     /// Give the All-in-One overlay a window list so hovering highlights a window
     /// and a click snaps the selection to it — no detour through Window mode.
     ///
@@ -785,12 +834,17 @@ final class CaptureCoordinator {
     private func showAllInOneToolbar(
         selectionRect: CGRect,
         screen: NSScreen,
-        frozenImage: CGImage? = nil
+        frozenImage: CGImage? = nil,
+        freeformUnlessPresetMatches: Bool = false
     ) {
         dismissAllInOneToolbar()
 
         let visiblePresets = settings.capturePresetsEnabled ? settings.visiblePresets : [.freeform]
-        let activePreset = settings.capturePresetsEnabled ? settings.capturePreset : .freeform
+        var activePreset = settings.capturePresetsEnabled ? settings.capturePreset : .freeform
+        if freeformUnlessPresetMatches,
+           !activePreset.matches(selectionRect.size, onScreenOf: screen.frame.size) {
+            activePreset = .freeform
+        }
         let toolbar = CaptureAllInOneToolbarWindow(
             selectionRect: selectionRect,
             screen: screen,
@@ -806,20 +860,17 @@ final class CaptureCoordinator {
         }
         toolbar.onArea = { [weak self] _ in
             guard let self else { return }
-            self.dismissAllInOneToolbar()
-            self.dismissFreezeWindows()
+            self.dismissAllInOneForRecapture()
             self.captureAllInOne()
         }
         toolbar.onFullscreen = { [weak self] in
             guard let self else { return }
-            self.dismissAllInOneToolbar()
-            self.dismissFreezeWindows()
+            self.dismissAllInOneForRecapture()
             self.captureFullscreen()
         }
         toolbar.onWindow = { [weak self] in
             guard let self else { return }
-            self.dismissAllInOneToolbar()
-            self.dismissFreezeWindows()
+            self.dismissAllInOneForRecapture()
             self.captureWindow()
         }
         toolbar.onScrolling = { [weak self] rect in
@@ -850,8 +901,7 @@ final class CaptureCoordinator {
             ) {
                 return
             }
-            self.dismissAllInOneToolbar()
-            self.dismissFreezeWindows()
+            self.dismissAllInOneForRecapture()
             self.settings.lastCaptureSelection = .area(rect: rect, screenID: screen.displayID)
             self.pendingAction = .ocr
             self.performAreaCapture(rect: rect, screen: screen)
@@ -879,8 +929,7 @@ final class CaptureCoordinator {
             ) {
                 return
             }
-            self.dismissAllInOneToolbar()
-            self.dismissFreezeWindows()
+            self.dismissAllInOneForRecapture()
             self.settings.lastCaptureSelection = .area(rect: rect, screenID: screen.displayID)
             self.pendingAction = .clipboard
             self.performAreaCapture(rect: rect, screen: screen)
@@ -907,8 +956,7 @@ final class CaptureCoordinator {
             ) {
                 return
             }
-            self.dismissAllInOneToolbar()
-            self.dismissFreezeWindows()
+            self.dismissAllInOneForRecapture()
             self.settings.lastCaptureSelection = .area(rect: rect, screenID: screen.displayID)
             self.pendingAction = .save
             self.performAreaCapture(rect: rect, screen: screen)
@@ -939,8 +987,7 @@ final class CaptureCoordinator {
             ) {
                 return
             }
-            self.dismissAllInOneToolbar()
-            self.dismissFreezeWindows()
+            self.dismissAllInOneForRecapture()
             self.settings.lastCaptureSelection = .area(rect: rect, screenID: screen.displayID)
             self.pendingAction = .pin
             self.performAreaCapture(rect: rect, screen: screen)
@@ -949,6 +996,7 @@ final class CaptureCoordinator {
             guard let self else { return }
             self.dismissAllInOneToolbar()
             self.dismissFreezeWindows()
+            self.settings.lastCaptureSelection = .area(rect: rect, screenID: screen.displayID)
             self.pinRenderedImage(
                 export.renderedImage,
                 anchor: self.globalRect(fromScreenLocalRect: rect, screen: screen),
@@ -971,7 +1019,13 @@ final class CaptureCoordinator {
                 screen: screen,
                 sourceApp: self.pendingSourceApplication, date: captureDate
             )
-            return await self.uploadEditedImage(export.renderedImage, from: result, editor: toolbar?.toolbarWindow, snapshot: export.snapshot)
+            let session = toolbar?.annotationOverlay?.session
+            var handle = session?.uploadHandle ?? .init()
+            handle.editedImage = session?.document.objects.isEmpty == false || session?.beautifyEnabled == true
+            return await self.uploadEditedImage(
+                export.renderedImage, from: result, editor: toolbar?.toolbarWindow, snapshot: export.snapshot,
+                handle: handle
+            )
         }
         let dismiss = { [weak self] in
             self?.pendingSourceApplication = nil
@@ -1199,6 +1253,14 @@ final class CaptureCoordinator {
         }
     }
 
+    /// Even without animations, the display API can return the frame before
+    /// orderOut reached WindowServer. Keep the freeze synchronous so no other
+    /// window takes focus and dismisses an open menu before we sample it.
+    private func waitForWindowsToDisappear(for interval: TimeInterval) {
+        CATransaction.flush()
+        Thread.sleep(forTimeInterval: interval)
+    }
+
     /// Quick Access previews show the preceding capture and must be absent
     /// from any new screenshot. Hide only visible cards for the sampling
     /// interval, then restore them immediately.
@@ -1208,10 +1270,7 @@ final class CaptureCoordinator {
             return try operation()
         }
         hideQuickAccessWindowsImmediately(visibleWindows)
-        CATransaction.flush()
-        // The synchronous display API can otherwise return a stale compositor
-        // frame from before orderOut reached WindowServer.
-        Thread.sleep(forTimeInterval: 1.0 / 60.0)
+        waitForWindowsToDisappear(for: 1.0 / 60.0)
         defer { visibleWindows.forEach { $0.orderFrontRegardless() } }
         return try operation()
     }
@@ -1252,6 +1311,7 @@ final class CaptureCoordinator {
                 backing: .buffered,
                 defer: false
             )
+            freezeWin.animationBehavior = .none
             freezeWin.level = .screenSaver - 1
             freezeWin.isOpaque = true
             freezeWin.hasShadow = false
@@ -1471,9 +1531,23 @@ final class CaptureCoordinator {
         freezeWindows.removeAll()
     }
 
-    private func dismissAllInOneToolbar() {
-        allInOneToolbarWindow?.close()
+    private func dismissAllInOneToolbar(forRecapture: Bool = false) {
+        allInOneToolbarWindow?.close(forRecapture: forRecapture)
         allInOneToolbarWindow = nil
+    }
+
+    /// The freeze spans every screen. Allow two frames on the slowest one
+    /// in case the first composite misses the dismissal.
+    nonisolated static func recaptureDelay(refreshRates: [Int]) -> TimeInterval {
+        let slowest = refreshRates.map { $0 > 0 ? $0 : 60 }.min() ?? 60
+        return min(2.0 / Double(slowest), 0.1)
+    }
+
+    private func dismissAllInOneForRecapture() {
+        dismissAllInOneToolbar(forRecapture: true)
+        dismissFreezeWindows()
+        let delay = Self.recaptureDelay(refreshRates: NSScreen.screens.map(\.maximumFramesPerSecond))
+        waitForWindowsToDisappear(for: delay)
     }
 
     // MARK: - Scrolling Capture
@@ -1875,7 +1949,7 @@ final class CaptureCoordinator {
             logDiagnostic("Cloud Share capture completed mode=\(outputResult.mode) displayID=\(outputResult.displayID)")
             historyCoordinator?.saveCapture(result: outputResult, entryID: entryID)
             if let coord = shareCoordinator {
-                Task { await self.performShareAfterCapture(result: outputResult, entryID: entryID, coord: coord) }
+                performShareAfterCapture(result: outputResult, entryID: entryID, coord: coord)
             } else {
                 logDiagnostic("Cloud Share capture completed but coordinator is nil")
                 Self.postNotification(
@@ -1885,7 +1959,7 @@ final class CaptureCoordinator {
             }
             return  // history already saved above; skip the call below
         case .default:
-            let shouldAutoUpload = settings.cloudShareAutoUploadEnabled && shareCoordinator != nil
+            let shouldAutoUpload = shareCoordinator?.automaticallyUploads(settings) == true
             let savedFileURL = applyDefaultPostCaptureActions(outputResult, entryID: entryID)
             if settings.screenshotShowPreview {
                 showQuickAccess(
@@ -1896,13 +1970,7 @@ final class CaptureCoordinator {
                     animationSourceFrame: quickAccessAnimationSourceFrame(for: outputResult)
                 )
             } else if shouldAutoUpload, let coord = shareCoordinator {
-                Task {
-                    await self.performShareAfterCapture(
-                        result: outputResult,
-                        entryID: entryID,
-                        coord: coord
-                    )
-                }
+                performShareAfterCapture(result: outputResult, entryID: entryID, coord: coord, automatic: true)
             }
         }
 
@@ -1988,13 +2056,12 @@ final class CaptureCoordinator {
             stackCardSize: quickAccessWindows.first?.cardSize,
             screen: previewScreen,
             shareCoordinator: shareCoordinator,
-            autoUpload: autoUpload
+            autoUpload: autoUpload,
+            uploadHandle: historyCoordinator?.uploadHandle(for: entryID) ?? .init(),
+            onUploadSucceeded: { [weak historyCoordinator] link in
+                historyCoordinator?.setCloudURL(id: entryID, url: link)
+            }
         )
-
-        // Persist the cloud URL to history when an upload succeeds from Quick Access.
-        window.onUploadSucceeded = { [weak self] urlString in
-            self?.historyCoordinator?.setCloudURL(id: entryID, url: urlString)
-        }
 
         // All callbacks capture the specific `window` weakly so the right
         // stack slot gets dismissed — not whichever one happens to be newest.
@@ -2300,6 +2367,7 @@ final class CaptureCoordinator {
             guard isCapture, !sourceDeleted else { return }
             self?.recordEditorExport(export, from: result, edit: edit, sequence: sequence)
         }
+        let transfers = EditorUploads(source: entryID.flatMap { historyCoordinator?.uploadHandle(for: $0) } ?? .init())
         let window = AnnotationEditorWindow(
             image: result.image,
             anchorScreen: screen,
@@ -2310,6 +2378,7 @@ final class CaptureCoordinator {
             screenshotOutput: settings.screenshotOutputOptions,
             screenshotFilenameTemplate: settings.screenshotFilenameTemplate,
             includeAnnotations: includeAnnotations,
+            transfers: transfers,
             onExternalExport: record,
             onCloseUnchanged: { [weak self] in
                 if !sourceDeleted { self?.historyCoordinator?.closeUnchanged(edit) }
@@ -2366,7 +2435,7 @@ final class CaptureCoordinator {
                 return await self.uploadEditedImage(
                     rendered.renderedImage, from: result, editor: self.annotationWindow,
                     snapshot: rendered.snapshot, edit: edit, sourceDeleted: sourceDeleted,
-                    isCapture: isCapture, sequence: sequence
+                    isCapture: isCapture, sequence: sequence, handle: transfers.selected
                 )
             },
             onClose: { [weak self] in
@@ -2554,13 +2623,16 @@ final class CaptureCoordinator {
         pinnedControllers.forEach { $0.setHidden(hide) }
     }
 
+    @ObservationIgnored lazy var editorPasteboard = NSPasteboard.general
+
     private func copyRenderedScreenshotToClipboard(_ image: CGImage, pixelScale: CGFloat) {
         let temporaryFileStore = QuickAccessDragFileStore()
         ScreenshotClipboard.copy(
             image,
             content: settings.screenshotClipboardContent,
             imageFormat: settings.screenshotClipboardFormat,
-            pixelScale: pixelScale
+            pixelScale: pixelScale,
+            pasteboard: editorPasteboard
         ) {
             try temporaryFileStore.fileURL(
                 for: image,
@@ -2767,39 +2839,29 @@ final class CaptureCoordinator {
 
     // MARK: - Cloud Share Upload
 
-    private func performShareAfterCapture(
-        result: CaptureResult,
-        entryID: UUID,
-        coord: ShareCoordinator
-    ) async {
-        do {
-            logDiagnostic("Cloud Share upload starting size=\(result.image.width)x\(result.image.height)")
-            let url = try await EditedImageUpload.upload(
-                result.image,
-                pixelScale: result.pixelScale,
-                output: settings.screenshotOutputOptions,
-                using: coord
-            )
-            // ShareCoordinator already copied the URL to clipboard on success.
-            logDiagnostic("Cloud Share upload succeeded host=\(url.host ?? "unknown")")
-            historyCoordinator?.setCloudURL(id: entryID, url: url.absoluteString)
-            logDiagnostic("Cloud Share history URL persisted")
-            Self.postNotification(
-                title: String(localized: "Cloud share ready"),
-                body: String(localized: "Link copied to clipboard.")
-            )
-        } catch let err as ShareError {
-            logDiagnostic("Cloud Share upload failed shareError=\(Self.humanizeShareError(err))")
-            Self.postNotification(
-                title: String(localized: "Cloud share failed"),
-                body: Self.humanizeShareError(err)
-            )
-        } catch {
-            logDiagnostic("Cloud Share upload failed error=\(error.localizedDescription)")
-            Self.postNotification(
-                title: String(localized: "Cloud share failed"),
-                body: error.localizedDescription
-            )
+    func performShareAfterCapture(result: CaptureResult, entryID: UUID, coord: ShareCoordinator, automatic: Bool = false) {
+        let handle = historyCoordinator?.uploadHandle(for: entryID) ?? UploadRegistry.Handle()
+        let output = settings.screenshotOutputOptions
+        handle.start(automatic: automatic) { [weak historyCoordinator] activity in
+            if automatic { activity.backgroundNotices = (coord.destination as? CloudDestination)?.access.notices }
+            do {
+                return try await EditedImageUpload.upload(
+                    result.image, pixelScale: result.pixelScale, output: output,
+                    using: coord, progress: activity.report
+                ) { url in
+                    historyCoordinator?.setCloudURL(id: entryID, url: url.absoluteString)
+                    guard !activity.publishedAfterCancel else { return }
+                    Self.postNotification(
+                        title: String(localized: "Cloud share ready"),
+                        body: String(localized: "Link copied to clipboard.")
+                    )
+                }
+            } catch {
+                if let message = Self.uploadFailureMessage(error) {
+                    Self.postNotification(title: String(localized: "Cloud share failed"), body: message)
+                }
+                throw error
+            }
         }
     }
 
@@ -2808,7 +2870,8 @@ final class CaptureCoordinator {
     func uploadEditedImage(
         _ image: CGImage, from result: CaptureResult, editor: NSWindow?,
         snapshot: AnnotationSnapshot? = nil, edit: HistoryEdit? = nil, sourceDeleted: Bool = false,
-        isCapture: Bool = true, sequence: HistoryExportSequence? = nil
+        isCapture: Bool = true, sequence: HistoryExportSequence? = nil,
+        handle: UploadRegistry.Handle = .init()
     ) async -> Bool {
         guard let url = await EditedImageUpload.uploadFromEditor(
             image,
@@ -2816,7 +2879,7 @@ final class CaptureCoordinator {
             output: settings.screenshotOutputOptions,
             using: shareCoordinator,
             networkPolicy: networkPolicy,
-            editor: editor
+            editor: editor, handle: handle
         ) else { return false }
 
         if let historyCoordinator {
@@ -2835,6 +2898,24 @@ final class CaptureCoordinator {
     private func logDiagnostic(_ message: String) {
         guard settings.diagnosticLoggingEnabled else { return }
         DiagnosticLogger.append(message, category: "Capture")
+    }
+
+    static func uploadFailureMessage(_ error: Error, activity: UploadActivity? = UploadActivity.current) -> String? {
+        guard !Task.isCancelled, !(error is CancellationError),
+              (error as? URLError)?.code != .cancelled else { return nil }
+        if case ExportError.cancelled = error { return nil }
+        if activity?.cloudProblem?.markerOnly == true { return nil }
+        if let problem = activity?.cloudProblem, let action = problem.action {
+            let notices = activity?.backgroundNotices ?? CloudAccess.shared.notices
+            notices.present(problem.message, actions: [(action.title, { @MainActor in action.open() })])
+            return nil
+        }
+        let message = (error as? ShareError).map(humanizeShareError) ?? error.localizedDescription
+        if let notices = activity?.backgroundNotices {
+            notices.present(message, actions: [])
+            return nil
+        }
+        return message
     }
 
     static func humanizeShareError(_ err: ShareError) -> String {

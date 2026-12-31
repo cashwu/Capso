@@ -1,5 +1,6 @@
 // App/Sources/Preferences/Tabs/ShortcutSettingsView.swift
 import SwiftUI
+import AnnotationKit
 import AppKit
 import KeyboardShortcuts
 import SharedKit
@@ -34,6 +35,8 @@ extension KeyboardShortcuts.Name {
     /// Replays the last capture (area / window / fullscreen) without showing
     /// the selection overlay. Unbound by default — user must assign a key.
     static let captureLastArea = Self("captureLastArea")
+    /// Opens All-in-One with the last area selected. Unbound by default.
+    static let adjustPreviousArea = Self("adjustPreviousArea")
     /// Unbound by default.
     static let togglePins = Self("togglePins")
 
@@ -41,7 +44,8 @@ extension KeyboardShortcuts.Name {
         .captureAllInOne, .captureArea, .captureFullscreen, .captureWindow, .captureText, .captureTable, .recordScreen,
         .recordFullscreen, .captureScrolling, .captureAreaToClipboard, .captureAreaAndShare,
         .captureAreaAndAnnotate, .captureAreaAndPin, .pinFromClipboard, .editClipboardImage, .screenshotHistory,
-        .captureAndTranslate, .translateSelectedText, .translateTypedText, .selfTimerCapture, .captureLastArea, .togglePins,
+        .captureAndTranslate, .translateSelectedText, .translateTypedText, .selfTimerCapture, .captureLastArea,
+        .adjustPreviousArea, .togglePins,
     ]
 }
 
@@ -135,6 +139,12 @@ struct ShortcutSettingsView: View {
                     shortcutRow("Translate Selected Text", name: .translateSelectedText, showDivider: true)
                     shortcutRow("Translate Typed Text", name: .translateTypedText, showDivider: true)
                     shortcutRow("Capture Previous Area", name: .captureLastArea, showDivider: true)
+                    shortcutRow(
+                        "Adjust Previous Area",
+                        name: .adjustPreviousArea,
+                        showDivider: true,
+                        help: "Open All-in-One with the last area already selected"
+                    )
                     shortcutRow("Record Area", name: .recordScreen, showDivider: true)
                     shortcutRow("Record Full Screen", name: .recordFullscreen, showDivider: true)
                     shortcutRow("Screenshot History", name: .screenshotHistory, showDivider: true)
@@ -146,6 +156,26 @@ struct ShortcutSettingsView: View {
                     centerLockRow
                     ForEach(Array(contextualShortcuts.enumerated()), id: \.element.id) { _, item in
                         contextualShortcutRow(item, showDivider: true)
+                    }
+                }
+            }
+
+            SettingGroup(title: "Annotation Tools") {
+                SettingCard {
+                    SettingRow(label: "Press 1–9 or ⌘1–⌘9 to select the first nine tools in the toolbar. Letter shortcuts stay the same.") {
+                        HStack(spacing: 6) {
+                            ShortcutKeycap(text: "1–9")
+                            ShortcutKeycap(text: "⌘1–⌘9")
+                        }
+                        .fixedSize()
+                    }
+                    ForEach(AnnotationTool.toolbarLayout.defaultOrder, id: \.self) { tool in
+                        if let key = AnnotationToolShortcut.displayKey(for: tool) {
+                            let label: LocalizedStringKey = "\(tool.localizedToolName)"
+                            SettingRow(label: label, showDivider: true) {
+                                ShortcutKeycap(text: key)
+                            }
+                        }
                     }
                 }
             }
