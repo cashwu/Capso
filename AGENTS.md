@@ -37,7 +37,7 @@ Capso/
 
 - 新功能優先放在新檔案，對上游既有檔案只做必要的最小修改。不順手重構、改名、搬移檔案或重新排版，也不加入格式化工具。原因：和上游的差異越大，每次合併的衝突越多。
 - 不修改上游的 README、CONTRIBUTING 與 `.github/`。這個 fork 自己的說明寫在 `docs/`。原因：這些檔案上游常更新，改了每次同步都要解衝突。
-- 只在使用者要求時同步。以 merge 合入上游的 `main`，獨立成一個 commit，不和功能修改混在一起，也不改寫已 push 的歷史，這樣出問題時能分清是上游還是自己的修改。上游的 remote 名稱是 `upstream`（`https://github.com/lzhgus/Capso.git`），不存在時先取得使用者同意再加入。合併後執行 tdd.md 的完整驗證。
+- 只在使用者要求時同步。以 `git cherry-pick -x` 依序帶入上游尚未帶入的 commit，預設帶到最新正式版的 tag，不用 merge。上游的 commit 不和自己的功能修改混在一起，也不改寫已 push 的歷史，這樣出問題時能分清是上游還是自己的修改。cherry-pick 不會移動 merge base，起點要看 `git log` 裡最後一個 `cherry picked from commit` 標註的上游 commit。上游的 remote 名稱是 `upstream`（`https://github.com/lzhgus/Capso.git`），不存在時先取得使用者同意再加入。帶入後執行 tdd.md 的完整驗證。
 - 保持自動更新停用（`AppDelegate.updateManager` 為 `nil`），不改 Sparkle 的其他程式碼。原因：更新來源是上游的正式版，安裝後會蓋掉這個 fork 的功能；要更新就合併上游後重新建置。
 - 衝突牽涉行為取捨時，說明兩邊的差異並由使用者決定。上游若修改了這裡已刪除的文件，維持刪除。
 
